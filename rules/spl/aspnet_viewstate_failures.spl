@@ -1,0 +1,5 @@
+index=* source="*WinEventLog:Application" SourceName="ASP.NET 4.0.30319.0" EventCode=1316
+| bin _time span=10m
+| stats count as failures by _time host
+| where failures >= 10
+| sort 0 _time

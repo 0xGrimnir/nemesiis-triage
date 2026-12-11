@@ -1,0 +1,22 @@
+title: NemesIIS Command Output Read-Back
+id: 4cdd9297-a9b0-47ec-bea8-6dfc06bc0e5d
+status: experimental
+description: Detects successful requests for the short random text files NemesIIS payloads write command output to (o_xxxxxx.txt, nmx_xxxxxxxx.txt). A 200 means the output left the server.
+references:
+    - https://www.sophos.com/en-us/blog/nemesiis-exploitation-targets-asp-net-machine-keys
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+tags:
+    - attack.exfiltration
+    - attack.t1041
+    - cve.2026-142748
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-stem|re: '(?i)/(o_[a-z0-9]{6}|nmx_[0-9a-f]{8})\.txt$'
+        sc-status: 200
+    condition: selection
+falsepositives:
+    - Applications that publish files with these exact name shapes
+level: high

@@ -1,0 +1,325 @@
+<title>nemesiis.sh</title>
+<meta name="claude:search" content="The website for NemesIIS and IIS2Bleed Triage, a free read-only PowerShell script for IIS servers. It opens with a protocol-analyser view of a verified HTTP/2 capture where visitors select frames to see the decode tree and bytes, then gives the advisory: severity, exposure conditions, fixed Windows builds, checks, exit codes, commands, mitigations and revisions, with a side box to download the script and detection rules. Looks like a packet analyser and a vendor security advisory in one page.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&family=Spline+Sans+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an advisory with its evidence attached
+   IDEA a protocol analyser opened on the attack, followed by the advisory that explains it
+   PICTURE three-pane decode of a TShark-verified HTTP/2 capture: packet list, decode tree, bytes, with the evidence highlighted
+   COLOUR near-white #FAFAF8, ink #101418, teal #0F766E for selection and evidence, probe and leak row tints
+   TYPE Hanken Grotesk (Neue Montreal stand-in) + Spline Sans Mono (Supply Mono stand-in)
+   LAYOUT laptop: title row, full-width analyser, then advisory column with the triage box sticky on the right; phone: title, analyser, triage box, advisory */
+:root{color-scheme:light;--bg:#FAFAF8;--ink:#101418;--mute:#5E6670;--line:#D6DADF;--acc:#0F766E;--probe:#E8F3F1;--leak:#FBEAE6;--white:#FFFFFF}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip}
+a{color:var(--ink);text-underline-offset:3px;text-decoration-color:var(--line)}
+a:hover{color:var(--acc);text-decoration-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.m{font-family:'Spline Sans Mono',ui-monospace,monospace}
+.wrap{max-width:1360px;margin:0 auto;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.top{border-bottom:1px solid var(--line);font:13px 'Spline Sans Mono',monospace}
+.top .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;padding-block:12px}
+.top nav{display:flex;flex-wrap:wrap;gap:4px 20px}
+.top nav a{text-decoration:none}
+.hero{display:flex;flex-wrap:wrap;gap:20px 64px;align-items:end;padding-top:44px}
+h1{flex:999 1 560px;margin:0;font-size:clamp(40px,5.4vw,80px);line-height:.98;font-weight:800;letter-spacing:-.035em}
+.hero p{flex:1 1 340px;margin:0;font-size:18px;color:var(--mute)}
+.filter{margin-top:32px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px;border:1px solid var(--line);background:var(--white);font:13px 'Spline Sans Mono',monospace}
+.filter code{flex:1 1 260px;padding:6px 10px;background:var(--probe);border:1px solid var(--acc);font:inherit;overflow-wrap:anywhere}
+.pane{border:1px solid var(--line);border-top:0;background:var(--white)}
+.list{overflow-x:auto}
+.row{display:grid;grid-template-columns:52px 104px 128px 128px 76px 72px minmax(220px,1fr);min-width:860px;width:100%;border:0;border-bottom:1px solid #EEF0F2;background:var(--white);color:var(--ink);font:13px 'Spline Sans Mono',monospace;text-align:left;cursor:pointer;padding:0}
+.row span{padding:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row.head{cursor:default;color:var(--mute);font-size:12px;border-bottom:1px solid var(--line)}
+.row.probe{background:var(--probe)}
+.row.leak{background:var(--leak)}
+.row[aria-pressed=true]{background:var(--ink);color:var(--white)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.tree{margin:0;padding:14px 16px;font:12.5px/1.75 'Spline Sans Mono',monospace;white-space:pre-wrap;overflow-wrap:anywhere;border-right:1px solid var(--line);max-height:560px;overflow:auto}
+.tree .k{background:var(--acc);color:var(--white)}
+.bytes{min-width:0}
+.tab{font:12px 'Spline Sans Mono',monospace;color:var(--mute);padding:10px 16px 0}
+.hex{margin:0;padding:8px 16px 14px;font:12.5px/1.75 'Spline Sans Mono',monospace;overflow-x:auto;white-space:pre;color:var(--mute)}
+.hex b{font-weight:400;background:var(--acc);color:var(--white)}
+.hex i{font-style:normal;color:var(--ink)}
+.prov{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 40px;margin-top:14px;font-size:14px;color:var(--mute)}
+.prov p{margin:0}
+.read{margin-top:56px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:2px solid var(--ink)}
+.read>div{padding:20px 24px 4px 0}
+.read>div+div{padding-left:24px;border-left:1px solid var(--line)}
+.read .m{font-size:12px;color:var(--acc)}
+.read p{margin:8px 0 0;font-size:18px;line-height:1.45}
+.adv{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:56px;margin-top:72px;padding-bottom:40px}
+.sev{border-top:2px solid var(--ink)}
+.sev div{display:grid;grid-template-columns:112px minmax(0,1fr) auto;gap:16px;padding:13px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.chip{font:700 12px 'Spline Sans Mono',monospace;letter-spacing:.04em;padding:3px 8px;justify-self:start}
+.crit{background:var(--ink);color:var(--white)}
+.high{border:1.5px solid var(--ink)}
+section{margin-top:64px;scroll-margin-top:16px}
+h2{display:grid;grid-template-columns:64px minmax(0,1fr);margin:0 0 18px;padding-top:14px;border-top:2px solid var(--ink);font-size:28px;line-height:1.1;letter-spacing:-.02em;font-weight:800}
+h2 span{font:400 17px 'Spline Sans Mono',monospace;padding-top:6px}
+h3{font-size:18px;margin:0 0 8px}
+.body{padding-left:64px}
+.body p{max-width:70ch}
+.logic{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;margin-top:8px}
+.conds{border:1px solid var(--ink);background:var(--white)}
+.cond{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.cond .n{font:22px/1 'Spline Sans Mono',monospace}
+.cond small{display:block;color:var(--mute);font-size:14px;margin-top:2px}
+.and{font:12px 'Spline Sans Mono',monospace;color:var(--mute);padding:4px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
+.result{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;align-items:center;padding:16px;background:var(--ink);color:var(--white)}
+.result b{font:500 22px 'Spline Sans Mono',monospace}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font:12px 'Spline Sans Mono',monospace;color:var(--mute);padding:8px 10px 8px 0;border-bottom:1px solid var(--ink)}
+td{padding:9px 10px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td.m{white-space:nowrap;font-size:13.5px}
+.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}
+.check{display:grid;grid-template-columns:44px minmax(0,1fr);padding:14px 0;border-bottom:1px solid var(--line)}
+.check p{margin:4px 0 0;color:var(--mute);font-size:15px}
+.exits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink)}
+.exits div{padding:16px 16px 18px 0}
+.exits div+div{padding-left:16px;border-left:1px solid var(--line)}
+.exits .code{font:44px/1 'Spline Sans Mono',monospace}
+.exits p{margin:4px 0 0;font-size:15px;color:var(--mute)}
+pre.cmd{margin:0;background:var(--ink);color:#E9ECEF;padding:16px 18px;font:13.5px/1.7 'Spline Sans Mono',monospace;overflow-x:auto}
+pre.cmd .c{color:#97A0A8}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px}
+aside.get{position:sticky;top:20px;align-self:start;border:1px solid var(--ink);padding:26px;background:var(--white)}
+.get .lab{margin:0;font:12px 'Spline Sans Mono',monospace;letter-spacing:.04em;color:var(--mute)}
+.get .name{margin:10px 0 0;font-size:22px;font-weight:700;line-height:1.2;overflow-wrap:anywhere}
+.btn{display:flex;justify-content:center;align-items:center;min-height:48px;margin-top:10px;text-decoration:none;font-weight:700;border:1px solid var(--ink)}
+.btn.go{background:var(--acc);border-color:var(--acc);color:var(--white);margin-top:20px}
+.btn.go:hover{background:var(--ink);border-color:var(--ink);color:var(--white)}
+.get dl{margin:22px 0 0;display:grid;grid-template-columns:32px minmax(0,1fr);row-gap:8px;font-size:14px}
+.get dd{margin:0}
+footer{border-top:1px solid var(--line);margin-top:40px}
+footer .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;padding-block:24px 40px;font-size:14px;color:var(--mute)}
+footer p{margin:0 0 4px}
+@media(max-width:980px){.adv{grid-template-columns:minmax(0,1fr);gap:0}aside.get{position:static;order:-1;margin-bottom:40px}.logic{grid-template-columns:minmax(0,1fr)}.body{padding-left:0}}
+@media(max-width:760px){.split{grid-template-columns:minmax(0,1fr)}.tree{border-right:0;border-bottom:1px solid var(--line);max-height:420px}.read,.prov{grid-template-columns:minmax(0,1fr)}.read>div+div{border-left:0;padding-left:0;border-top:1px solid var(--line)}}
+@media(max-width:600px){.row{grid-template-columns:40px 112px minmax(0,1fr);min-width:0}.row span:nth-child(2),.row span:nth-child(4),.row span:nth-child(5),.row span:nth-child(6){display:none}.checks,.cols{grid-template-columns:minmax(0,1fr)}.exits{grid-template-columns:repeat(2,minmax(0,1fr))}.exits div:nth-child(3){padding-left:0;border-left:0}.exits div{border-top:1px solid var(--line)}h2{grid-template-columns:48px minmax(0,1fr);font-size:24px}.sev div{grid-template-columns:96px minmax(0,1fr)}.sev .m{grid-column:2}footer .wrap{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 6px 6px 0}}
+</style>
+
+<header class="top"><div class="wrap">
+<span>nemesiis.sh &mdash; iis2bleed-reconstruction.pcap</span>
+<nav aria-label="Primary"><a href="#capture">Capture</a><a href="#s1">Overview</a><a href="#s2">Builds</a><a href="#s3">Checks</a><a href="#s5">Run</a><a href="#get">Download</a></nav>
+</div></header>
+
+<main class="wrap">
+<div class="hero">
+<h1>NemesIIS &amp; IIS2Bleed Triage</h1>
+<p>Below is an IIS2Bleed request sequence as it appears on the wire. Select a frame to see its decode and bytes. The triage script finds the same sequence in your IIS logs, so you do not need a packet capture.</p>
+</div>
+
+<div id="capture">
+<div class="filter"><span class="dim" style="color:var(--mute)">Display filter</span><code>http2.type == 1 || http2.type == 0</code></div>
+<div class="pane list" role="group" aria-label="Packet list">
+<div class="row head" aria-hidden="true"><span>No.</span><span>Time</span><span>Source</span><span>Destination</span><span>Protocol</span><span>Length</span><span>Info</span></div>
+<div id="rows"></div>
+</div>
+<div class="pane split">
+<pre class="tree" id="tree" aria-label="Decode tree" aria-live="polite"></pre>
+<div class="bytes"><div class="tab" id="tab"></div><pre class="hex" id="hex" aria-label="Frame bytes"></pre></div>
+</div>
+<div class="prov">
+<p>This capture was generated for this page with the Python h2 library and decoded with TShark 4.2.2; the tree and bytes above are TShark's own output. It uses cleartext HTTP/2 so the frames can be read, and header values are sent as plain HPACK literals. Addresses are documentation ranges.</p>
+<p>The response body in frame 14 is an ordinary sample page. Leaked bytes depend on the target server's memory, so this capture does not reproduce them. The file is in the repository under <a href="https://github.com/0xGrimnir/nemesiis-triage/tree/main/samples">samples</a> (SHA-256 <span class="m" style="font-size:12px;overflow-wrap:anywhere">e0dae9033edca67ebf15db22f2fb43388bc8d1895dca439ceefe7d3eaaedebc7</span>).</p>
+</div>
+</div>
+
+<div class="read">
+<div><span class="m">FRAMES 7 AND 8</span><p>The client asks for <span class="m" style="font-size:15px">/WEB~1.CON</span>, the 8.3 short name of web.config. IIS logs the 404 with Win32 status 0, which tells the attacker the name exists.</p></div>
+<div><span class="m">FRAMES 9 AND 10</span><p>The same client asks for a page with two open-ended ranges whose first start is larger than the second, and gets a 206. IIS logs an over-read with Win32 status 998.</p></div>
+<div><span class="m">IN YOUR LOGS</span><p>The script links the short-name request to a 206 for the same client within five minutes. It also checks the http.sys build and HTTP/2 settings, then reports which web.config files were reachable.</p></div>
+</div>
+
+<div class="adv">
+<div>
+<div class="sev">
+<div><span class="chip crit">CRITICAL</span><span><b>NemesIIS</b>: unauthenticated code execution through the ASP.NET compile cache</span><span class="m">CVE-2026-142748</span></div>
+<div><span class="chip high">HIGH 7.5</span><span><b>IIS2Bleed</b>: http.sys HTTP/2 and HTTP/3 multi-range over-read</span><span class="m">CVE-2026-145705</span></div>
+</div>
+
+<section id="s1">
+<h2><span>1.0</span>Overview</h2>
+<div class="body">
+<p>NemesIIS lets a crafted request compile attacker code into the ASP.NET cache and run it as the application pool identity. The fix shipped in the 8 December 2026 .NET Framework update and takes effect only after a restart.</p>
+<p>IIS2Bleed makes http.sys read past a cached file when an HTTP/2 or HTTP/3 request carries more than one open-ended range. An attacker who first requests a site's 8.3 short name, <span class="m">WEB~1.CON</span>, can pull web.config into that cache and then read it back. With an explicit machineKey in hand, the attacker can forge ViewState to run code.</p>
+<div class="logic">
+<div class="conds" aria-label="IIS2Bleed exposure logic">
+<div class="cond"><span class="n">1</span><div>http.sys is below the fixed build<small>No update from section 2.0 is installed</small></div></div>
+<div class="and">AND</div>
+<div class="cond"><span class="n">2</span><div>HTTP/2 or HTTP/3 is enabled<small>EnableHttp2Tls, EnableHttp2Cleartext or EnableHttp3 is not set to 0</small></div></div>
+<div class="and">AND</div>
+<div class="cond"><span class="n">3</span><div>web.config has an 8.3 short name<small>Short-name creation was on when the file was written</small></div></div>
+<div class="and">AND</div>
+<div class="cond"><span class="n">4</span><div>Requests containing <span class="m">~</span> are allowed<small>No requestFiltering rule denies the tilde</small></div></div>
+<div class="result"><b>OPEN</b><span>Removing any one condition closes the route</span></div>
+</div>
+<div>
+<h3>What the script reports for each site</h3>
+<div class="scroll"><table>
+<thead><tr><th>Field</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Status</td><td class="m">UNPATCHED</td></tr>
+<tr><td>HTTP/2, HTTP/3</td><td class="m">on, off</td></tr>
+<tr><td>web.config short name</td><td class="m">WEB~1.CON</td></tr>
+<tr><td>Explicit machineKey</td><td class="m">yes</td></tr>
+<tr><td>Tilde denied</td><td class="m">no</td></tr>
+<tr><td>Leak route</td><td class="m">OPEN</td></tr>
+<tr><td>Over-read responses</td><td class="m">2</td></tr>
+</tbody></table></div>
+<p style="font-size:14px;color:var(--mute);margin-top:10px">Sample output for one site.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="s2">
+<h2><span>2.0</span>Affected builds and fixes</h2>
+<div class="body">
+<h3>IIS2Bleed: http.sys</h3>
+<div class="scroll"><table>
+<thead><tr><th>Windows</th><th>Fixed build</th><th>Update</th><th>Hotpatch</th></tr></thead>
+<tbody>
+<tr><td>Server 2025</td><td class="m">26100.34029</td><td class="m">KB5134635</td><td class="m">KB5134633</td></tr>
+<tr><td>Server 2022</td><td class="m">20348.6016</td><td class="m">KB5133464</td><td>&mdash;</td></tr>
+<tr><td>Server 2019, Windows 10 1809</td><td class="m">17763.9623</td><td class="m">KB5134640</td><td>&mdash;</td></tr>
+<tr><td>Windows 11 24H2, 25H2, 26H2</td><td class="m">UBR 10248</td><td class="m">KB5135566</td><td class="m">KB5135659</td></tr>
+<tr><td>Windows 11 26H1</td><td class="m">28000.3779</td><td class="m">KB5135564</td><td>&mdash;</td></tr>
+<tr><td>Windows 10 21H2, 22H2</td><td class="m">UBR 7940</td><td class="m">KB5134642</td><td>&mdash;</td></tr>
+<tr><td>Server 2016</td><td>Not listed</td><td colspan="2">It serves HTTP/2, so disable HTTP/2 and HTTP/3 (see 6.1).</td></tr>
+</tbody></table></div>
+<h3 style="margin-top:28px">NemesIIS: System.Web</h3>
+<p>The flaw affects .NET Framework 3.5 and 4.6.2 to 4.8.1 under IIS. It is fixed by the 8 December 2026 .NET Framework update, which is active after a restart. The script checks every System.Web.dll on disk and the copy loaded in each w3wp process, so it reports a server that is patched but not restarted as exposed.</p>
+<p style="font-size:14px;color:var(--mute)">These builds come from vendor reporting of Microsoft's release data. Confirm them against the MSRC entry before you close a change.</p>
+</div>
+</section>
+
+<section id="s3">
+<h2><span>3.0</span>What it checks</h2>
+<div class="body checks">
+<div class="check"><span class="m">3.1</span><div><b>Compile cache</b><p>Compiled exploit payloads and orphaned App_Web DLLs, decoded to the command that ran.</p></div></div>
+<div class="check"><span class="m">3.2</span><div><b>IIS and HTTP.sys logs</b><p>Exploit requests, output read-backs and short-name probes, including .zip and .gz archives.</p></div></div>
+<div class="check"><span class="m">3.3</span><div><b>Patch state</b><p>System.Web on disk and in memory, plus the http.sys build and installed updates.</p></div></div>
+<div class="check"><span class="m">3.4</span><div><b>IIS2Bleed exposure</b><p>HTTP/2 and HTTP/3 settings, short names, machineKey and tilde rules for each site.</p></div></div>
+<div class="check"><span class="m">3.5</span><div><b>Over-read responses</b><p>A 206 with Win32 998, the two-range shape, or a 206 within five minutes of a short-name hit.</p></div></div>
+<div class="check"><span class="m">3.6</span><div><b>Persistence</b><p>Web roots, drop folders, scheduled tasks, Run keys, IIS native modules and new bin DLLs.</p></div></div>
+<div class="check"><span class="m">3.7</span><div><b>Event logs</b><p>w3wp child processes, PowerShell script blocks, ViewState failures (1316) and bugchecks 0x3B and 0x12E.</p></div></div>
+<div class="check"><span class="m">3.8</span><div><b>Evidence</b><p>A zip of payloads, DLLs and log excerpts with a SHA-256 manifest, in a folder only administrators can read.</p></div></div>
+</div>
+</section>
+
+<section id="s4">
+<h2><span>4.0</span>Verdicts and exit codes</h2>
+<div class="body exits">
+<div><div class="code">0</div><b>No evidence</b><p>Nothing was found, and the report lists what it could not examine.</p></div>
+<div><div class="code">1</div><b>Attempted</b><p>Exploit requests were seen but failed. Patch the server and block the sources.</p></div>
+<div><div class="code" style="color:var(--acc)">2</div><b>Exploited or suspicious</b><p>The script found a payload on disk, a successful read-back or over-read responses.</p></div>
+<div><div class="code">3</div><b>Incomplete</b><p>The run was not elevated or a source could not be read, so this is not a clean result.</p></div>
+</div>
+</section>
+
+<section id="s5">
+<h2><span>5.0</span>Run it</h2>
+<div class="body cols">
+<div><h3>On a live server, elevated</h3><pre class="cmd"><span class="c"># full run; evidence is collected only if something is found</span>
+.\Invoke-NemesIISCheck.ps1
+
+<span class="c"># always collect the evidence zip</span>
+.\Invoke-NemesIISCheck.ps1 -Collect Always</pre></div>
+<div><h3>Against a mounted image or a fleet</h3><pre class="cmd"><span class="c"># image mounted at E:</span>
+.\Invoke-NemesIISCheck.ps1 -OfflineRoot E:\
+
+<span class="c"># one line per host</span>
+.\Invoke-NemesIISCheck.ps1 -Quiet</pre></div>
+<div style="grid-column:1/-1"><pre class="cmd">NEMESIIS|WEB01|NO EVIDENCE OF EXPLOITATION|exit=0|iis2bleed=PATCHED|bleed_responses=0</pre>
+<p style="font-size:14px;color:var(--mute)">Quiet output from a sample host. Other parameters are <span class="m">-Since</span>, <span class="m">-OutputDir</span>, <span class="m">-MaxEvidenceMB</span>, <span class="m">-Label</span>, <span class="m">-SkipHunt</span> and <span class="m">-SkipEventLogs</span>.</p></div>
+</div>
+</section>
+
+<section id="s6">
+<h2><span>6.0</span>Mitigations</h2>
+<div class="body cols">
+<div><h3>6.1 Turn off HTTP/2 and HTTP/3</h3><pre class="cmd">$p='HKLM:\SYSTEM\CurrentControlSet\Services\HTTP\Parameters'
+'EnableHttp2Tls','EnableHttp2Cleartext','EnableHttp3' |
+  % { Set-ItemProperty $p $_ 0 -Type DWord }
+<span class="c"># then restart</span></pre></div>
+<div><h3>6.2 Close the short-name route</h3><pre class="cmd"><span class="c"># deny "~" in requestFiltering, or strip 8.3 names</span>
+fsutil 8dot3name strip /s /v C:\inetpub\wwwroot</pre></div>
+<div><h3>6.3 Restart after the .NET update</h3><p>The NemesIIS fix is not active until w3wp loads the new System.Web. Run the script again after the restart.</p></div>
+<div><h3>6.4 Rotate secrets after any leak</h3><p>If the verdict is 2 or the leak route was OPEN, replace the machineKey and every connection string in web.config.</p></div>
+</div>
+</section>
+
+<section id="s7">
+<h2><span>7.0</span>Revisions</h2>
+<div class="body scroll"><table>
+<thead><tr><th>Rev.</th><th>Date</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td class="m">2</td><td style="white-space:nowrap">11 Dec 2026</td><td>Version 1.2.0 adds IIS2Bleed checks, compressed log reading, module persistence checks and ViewState failure counts. It also locks the output folder, parses XML safely and no longer follows junctions.</td></tr>
+<tr><td class="m">1</td><td style="white-space:nowrap">10 Dec 2026</td><td>Version 1.1.0 provides NemesIIS triage with the 10 December indicator set.</td></tr>
+</tbody></table></div>
+</section>
+</div>
+
+<aside class="get" id="get">
+<p class="lab">TRIAGE FOR THIS RECORD</p>
+<p class="name">Invoke-NemesIISCheck.ps1</p>
+<p style="margin:6px 0 0;font-size:14px;color:var(--mute)">Version 1.2.0 &middot; PowerShell 3.0 or later &middot; read-only</p>
+<a class="btn go" href="https://github.com/0xGrimnir/nemesiis-triage/releases/latest">Download script</a>
+<a class="btn" href="https://github.com/0xGrimnir/nemesiis-triage/tree/main/rules">Detection rules pack</a>
+<p class="m" style="margin:20px 0 0;font-size:12px;color:var(--mute);overflow-wrap:anywhere">SHA-256 e580e1ceb065eda5c4a535ea644eb5e85c075453048784a00be8fc4eb9422e59</p>
+<dl>
+<dt class="m">0</dt><dd>No evidence</dd>
+<dt class="m">1</dt><dd>Attempted only</dd>
+<dt class="m" style="color:var(--acc)">2</dt><dd>Exploited, possibly exploited or suspicious</dd>
+<dt class="m">3</dt><dd>Incomplete; rerun elevated</dd>
+</dl>
+<p style="margin:20px 0 0;font-size:13px;color:var(--mute)">The rules pack holds 11 Sigma rules, 9 KQL queries, 8 SPL searches and 8 Suricata signatures.</p>
+</aside>
+</div>
+</main>
+
+<footer><div class="wrap">
+<div><p><b style="color:var(--ink)">nemesiis.sh</b></p><p>Published by Jones Unlimited and written by Tyler L. Jones.</p></div>
+<div><p>Report a problem or a false positive through <a href="https://github.com/0xGrimnir/nemesiis-triage/issues">GitHub issues</a>.</p></div>
+<div><p>Licensed under Apache 2.0. The script has no warranty, so test it before running it across a fleet.</p></div>
+</div></footer>
+
+<script>
+{
+const F=[{"no":7,"t":"0.002151","src":"203.0.113.7","dst":"192.0.2.10","len":105,"info":"HEADERS[1]: GET /WEB~1.CON","tree":["Frame 7: 105 bytes on wire (840 bits), 105 bytes captured (840 bits)","Ethernet II, Src: 02:00:00:00:00:01 (02:00:00:00:00:01), Dst: 02:00:00:00:00:02 (02:00:00:00:00:02)","Internet Protocol Version 4, Src: 203.0.113.7, Dst: 192.0.2.10","Transmission Control Protocol, Src Port: 51544, Dst Port: 80, Seq: 85, Ack: 61, Len: 51","HyperText Transfer Protocol 2","    Stream: HEADERS, Stream ID: 1, Length 42, GET /WEB~1.CON","        Length: 42","        Type: HEADERS (1)","        Flags: 0x05, End Headers, End Stream","        .000 0000 0000 0000 0000 0000 0000 0001 = Stream Identifier: 1","        Header Block Fragment: 8286410f6969732e6578616d706c652e636f6d440a2f5745427e312e434f4e7a0970726f62652f312e30","        [Header Count: 5]","        Header: :method: GET","            Representation: Indexed Header Field","            Index: 2","        Header: :scheme: http","            Representation: Indexed Header Field","            Index: 6","        Header: :authority: iis.example.com","            Representation: Literal Header Field with Incremental Indexing - Indexed Name","            Index: 1","        Header: :path: /WEB~1.CON","            Representation: Literal Header Field with Incremental Indexing - Indexed Name","            Index: 4","        Header: user-agent: probe/1.0","            Representation: Literal Header Field with Incremental Indexing - Indexed Name","            Index: 58","        [Full request URI: http://iis.example.com/WEB~1.CON]"],"tab":"Frame (105 bytes)","bytes":"02000000000202000000000108004500005b0001000040067c8acb007107c000020ac95800500000043c000013c45018faf0b23c000000002a0105000000018286410f6969732e6578616d706c652e636f6d440a2f5745427e312e434f4e7a0970726f62652f312e30"},{"no":8,"t":"0.002601","src":"192.0.2.10","dst":"203.0.113.7","len":87,"info":"HEADERS[1]: 404 Not Found","tree":["Frame 8: 87 bytes on wire (696 bits), 87 bytes captured (696 bits)","Ethernet II, Src: 02:00:00:00:00:02 (02:00:00:00:00:02), Dst: 02:00:00:00:00:01 (02:00:00:00:00:01)","Internet Protocol Version 4, Src: 192.0.2.10, Dst: 203.0.113.7","Transmission Control Protocol, Src Port: 80, Dst Port: 51544, Seq: 61, Ack: 136, Len: 33","HyperText Transfer Protocol 2","    Stream: HEADERS, Stream ID: 1, Length 24, 404 Not Found","        Length: 24","        Type: HEADERS (1)","        Flags: 0x05, End Headers, End Stream","        .000 0000 0000 0000 0000 0000 0000 0001 = Stream Identifier: 1","        Header Block Fragment: 8d5c013076124d6963726f736f66742d4949532f31302e30","        [Header Count: 3]","        Header: :status: 404 Not Found","            Representation: Indexed Header Field","            Index: 13","        Header: content-length: 0","            Representation: Literal Header Field with Incremental Indexing - Indexed Name","            Index: 28","        Header: server: Microsoft-IIS/10.0","            Representation: Literal Header Field with Incremental Indexing - Indexed Name","            Index: 54"],"tab":"Frame (87 bytes)","bytes":"0200000000010200000000020800450000490001000040067c9cc000020acb0071070050c958000013c40000046f5018faf05bc700000000180105000000018d5c013076124d6963726f736f66742d4949532f31302e30"},{"no":9,"t":"41.203051","src":"203.0.113.7","dst":"192.0.2.10","len":96,"info":"HEADERS[3]: GET /index.htm","tree":["Frame 9: 96 bytes on wire (768 bits), 96 bytes captured (768 bits)","Ethernet II, Src: 02:00:00:00:00:01 (02:00:00:00:00:01), Dst: 02:00:00:00:00:02 (02:00:00:00:00:02)","Internet Protocol Version 4, Src: 203.0.113.7, Dst: 192.0.2.10","Transmission Control Protocol, Src Port: 51544, Dst Port: 80, Seq: 136, Ack: 94, Len: 42","HyperText Transfer Protocol 2","    Stream: HEADERS, Stream ID: 3, Length 33, GET /index.htm","        Length: 33","        Type: HEADERS (1)","        Flags: 0x05, End Headers, End Stream","        .000 0000 0000 0000 0000 0000 0000 0011 = Stream Identifier: 3","        Header Block Fragment: 8286c0440a2f696e6465782e68746dbf720f62797465733d343039362d2c36342d","        [Header Count: 6]","        Header: :method: GET","            Representation: Indexed Header Field","            Index: 2","        Header: :scheme: http","            Representation: Indexed Header Field","            Index: 6","        Header: :authority: iis.example.com","            Representation: Indexed Header Field","            Index: 64","        Header: :path: /index.htm","            Representation: Literal Header Field with Incremental Indexing - Indexed Name","            Index: 4","        Header: user-agent: probe/1.0","            Representation: Indexed Header Field","            Index: 63","        Header: range: bytes=4096-,64-","            Representation: Literal Header Field with Incremental Indexing - Indexed Name","            Index: 50","        [Full request URI: http://iis.example.com/index.htm]"],"tab":"Frame (96 bytes)","bytes":"0200000000020200000000010800450000520001000040067c93cb007107c000020ac95800500000046f000013e55018faf0887e00000000210105000000038286c0440a2f696e6465782e68746dbf720f62797465733d343039362d2c36342d"},{"no":10,"t":"41.203501","src":"192.0.2.10","dst":"203.0.113.7","len":116,"info":"HEADERS[3]: 206 Partial Content","tree":["Frame 10: 116 bytes on wire (928 bits), 116 bytes captured (928 bits)","Ethernet II, Src: 02:00:00:00:00:02 (02:00:00:00:00:02), Dst: 02:00:00:00:00:01 (02:00:00:00:00:01)","Internet Protocol Version 4, Src: 192.0.2.10, Dst: 203.0.113.7","Transmission Control Protocol, Src Port: 80, Dst Port: 51544, Seq: 94, Ack: 178, Len: 62","HyperText Transfer Protocol 2","    Stream: HEADERS, Stream ID: 3, Length 53, 206 Partial Content","        Length: 53","        Type: HEADERS (1)","        Flags: 0x04, End Headers","        .000 0000 0000 0000 0000 0000 0000 0011 = Stream Identifier: 3","        Header Block Fragment: 8a5f316d756c7469706172742f6279746572616e6765733b20626f756e646172793d544849535f49535f415f424f554e44415259bf","        [Header Count: 3]","        Header: :status: 206 Partial Content","            Representation: Indexed Header Field","            Index: 10","        Header: content-type: multipart/byteranges; boundary=THIS_IS_A_BOUNDARY","            Representation: Literal Header Field with Incremental Indexing - Indexed Name","            Index: 31","        Header: server: Microsoft-IIS/10.0","            Representation: Indexed Header Field","            Index: 63"],"tab":"Frame (116 bytes)","bytes":"0200000000010200000000020800450000660001000040067c7fc000020acb0071070050c958000013e5000004995018faf0ff3800000000350104000000038a5f316d756c7469706172742f6279746572616e6765733b20626f756e646172793d544849535f49535f415f424f554e44415259bf"},{"no":14,"t":"41.204101","src":"192.0.2.10","dst":"203.0.113.7","len":461,"info":"DATA[3]","tree":["Frame 14: 461 bytes on wire (3688 bits), 461 bytes captured (3688 bits)","Ethernet II, Src: 02:00:00:00:00:02 (02:00:00:00:00:02), Dst: 02:00:00:00:00:01 (02:00:00:00:00:01)","Internet Protocol Version 4, Src: 192.0.2.10, Dst: 203.0.113.7","Transmission Control Protocol, Src Port: 80, Dst Port: 51544, Seq: 4500, Ack: 178, Len: 407","[4 Reassembled TCP Segments (4751 bytes): #11(1448), #12(1448), #13(1448), #14(407)]","HyperText Transfer Protocol 2","    Stream: DATA, Stream ID: 3, Length 4742","        Length: 4742","        Type: DATA (0)","        Flags: 0x01, End Stream","        .000 0000 0000 0000 0000 0000 0000 0011 = Stream Identifier: 3","        Data [truncated]: 2d2d544849535f49535f415f424f554e444152590d0a436f6e74656e742d547970653a20746578742f68746d6c0d0a436f6e74656e742d52616e67653a20627974657320343039362d343335312f343335320d0a0d0a207365727665642062792049495320666f722074686973207"],"tab":"Reassembled TCP (4751 bytes)","bytes":"0012860001000000032d2d544849535f49535f415f424f554e444152590d0a436f6e74656e742d547970653a20746578742f68746d6c0d0a436f6e74656e742d52616e67653a20627974657320343039362d343335312f343335320d0a0d0a207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365723c2f626f64793e3c2f68746d6c3e0d0a0d0a2d2d544849535f49535f415f424f554e444152590d0a436f6e74656e742d547970653a20746578742f68746d6c0d0a436f6e74656e742d52616e67653a2062797465732036342d343335312f343335320d0a0d0a6f64793e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365727665642062792049495320666f722074686973207265636f6e737472756374696f6e2e3c2f703e0d0a3c703e53616d706c652070616765207365723c2f626f64793e3c2f68746d6c3e0d0a0d0a2d2d544849535f49535f415f424f554e444152592d2d0d0a"}];
+const KEY={7:{tree:'Header: :path: /WEB~1.CON',hex:'440a2f5745427e312e434f4e'},8:{tree:'Header: :status: 404',block:1},9:{tree:'Header: range: bytes=4096-,64-',hex:'720f62797465733d343039362d2c36342d'},10:{tree:'Header: :status: 206',block:1},14:{tree:'Data',hex:'436f6e74656e742d52616e67653a20627974657320343039362d343335312f34333532'}};
+const TINT={7:'probe',8:'probe',9:'leak',10:'leak',14:'leak'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+let cur=2;
+function hexBytes(h){const a=[];for(let i=0;i<h.length;i+=2)a.push(parseInt(h.substr(i,2),16));return a;}
+function rangeFor(f){const k=KEY[f.no];let s=-1,n=0;
+ if(k.hex){s=f.bytes.indexOf(k.hex);if(s%2)s=-1;else{s/=2;n=k.hex.length/2;}}
+ else if(k.block){const l=f.tree.find(x=>x.includes('Header Block Fragment: '));const blk=l.split(': ')[1];const p=f.bytes.indexOf(blk);if(p>=0&&p%2===0){s=p/2;n=1;}}
+ return [s,n];}
+function dump(f){const b=hexBytes(f.bytes);const [s,n]=rangeFor(f);
+ let rows=[];for(let i=0;i<b.length;i+=16)rows.push(i);
+ if(b.length>512){const second=f.bytes.indexOf('2d2d544849535f49535f415f424f554e44415259',40);const at=Math.floor(second/2/16)*16;rows=rows.filter(r=>r<160||(r>=at&&r<at+96));}
+ let out='',prev=-16;
+ for(const r of rows){if(r!==prev+16)out+='     <i>&hellip; rows 0x'+(prev+16).toString(16).padStart(4,'0')+' to 0x'+(r-1).toString(16).padStart(4,'0')+' not shown</i>\n';
+  const row=b.slice(r,r+16);let hx='',as='';
+  row.forEach((x,j)=>{const i=r+j,on=i>=s&&i<s+n;const h=x.toString(16).padStart(2,'0');const c=x>=32&&x<127?String.fromCharCode(x):'.';hx+=(j?' ':'')+(on?'<b>'+h+'</b>':h);as+=on?'<b>'+esc(c)+'</b>':esc(c);});
+  const pad=' '.repeat(47-(row.length*3-1));
+  out+='<i>'+r.toString(16).padStart(4,'0')+'</i>  '+hx+pad+'   '+as+'\n';prev=r;}
+ if(prev+16<b.length)out+='     <i>&hellip; '+b.length+' bytes in total</i>\n';
+ return out;}
+function draw(){const f=F[cur];const k=KEY[f.no];
+ $('rows').innerHTML=F.map((g,i)=>'<button type="button" class="row '+TINT[g.no]+'" data-i="'+i+'" aria-pressed="'+(i===cur)+'"><span>'+g.no+'</span><span>'+esc(g.t)+'</span><span>'+esc(g.src)+'</span><span>'+esc(g.dst)+'</span><span>HTTP2</span><span>'+g.len+'</span><span>'+esc(g.info)+'</span></button>').join('');
+ let marked=false;
+ $('tree').innerHTML=f.tree.map(l=>{const on=!marked&&l.trim().startsWith(k.tree);if(on)marked=true;return on?'<span class="k">'+esc(l)+'</span>':esc(l);}).join('\n');
+ $('tab').textContent=f.tab+(f.no===14?' \u00b7 HTTP/2 DATA frame across frames 11 to 14':'');
+ $('hex').innerHTML=dump(f);}
+$('rows').addEventListener('click',e=>{const t=e.target.closest('.row');if(t){cur=+t.dataset.i;draw();}});
+$('rows').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();cur=Math.max(0,Math.min(F.length-1,cur+(e.key==='ArrowDown'?1:-1)));draw();$('rows').querySelectorAll('.row')[cur].focus();}});
+draw();
+}
+</script>

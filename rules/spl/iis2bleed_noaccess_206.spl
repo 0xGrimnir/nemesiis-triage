@@ -1,0 +1,3 @@
+index=* sourcetype="ms:iis:auto" sc_status=206 sc_win32_status=998
+| table _time host c_ip cs_User_Agent sc_bytes cs_uri_stem
+| sort 0 _time

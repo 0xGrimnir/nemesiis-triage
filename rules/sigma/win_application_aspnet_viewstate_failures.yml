@@ -1,0 +1,42 @@
+title: ASP.NET ViewState Verification Failure
+name: aspnet_viewstate_failure
+id: 5256cb50-c3c7-45ef-9692-3c9c7280d285
+status: experimental
+description: ASP.NET event 1316 (ViewState verification failed). Used by the burst correlation below.
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+logsource:
+    product: windows
+    service: application
+detection:
+    selection:
+        Provider_Name: 'ASP.NET 4.0.30319.0'
+        EventID: 1316
+    condition: selection
+level: low
+---
+title: Burst Of ASP.NET ViewState Verification Failures
+id: 32d72194-40f9-4de7-ae72-d9a2ee1150fa
+status: experimental
+description: Detects ten or more ViewState verification failures on one host within ten minutes. After a machineKey leak (NemesIIS key theft or IIS2Bleed web.config disclosure) this pattern can be forged-ViewState attempts. A forgery made with the correct key leaves no 1316, so absence proves nothing.
+references:
+    - https://iis2bleed.com/
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+tags:
+    - attack.execution
+    - attack.t1190
+    - cve.2026-142748
+    - cve.2026-145705
+correlation:
+    type: event_count
+    rules:
+        - aspnet_viewstate_failure
+    group-by:
+        - Computer
+    timespan: 10m
+    condition:
+        gte: 10
+falsepositives:
+    - Web farms with mismatched machine keys; expired pages after a deployment
+level: medium

@@ -1,0 +1,5 @@
+W3CIISLog
+| where TimeGenerated > ago(30d)
+| where csUriStem matches regex @"(?i)/(o_[a-z0-9]{6}|nmx_[0-9a-f]{8})\.txt$"
+| project TimeGenerated, Computer, sSiteName, cIP, csUserAgent, scStatus, scBytes, csUriStem
+| order by TimeGenerated asc

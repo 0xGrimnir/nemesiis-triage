@@ -1,0 +1,6 @@
+Event
+| where TimeGenerated > ago(30d)
+| where Source == "Microsoft-Windows-WER-SystemErrorReporting" and EventID == 1001
+| where RenderedDescription has_any ("0x0000003b", "0x0000012e") or ParameterXml has_any ("0x0000003b", "0x0000012e")
+| project TimeGenerated, Computer, RenderedDescription
+| order by TimeGenerated asc

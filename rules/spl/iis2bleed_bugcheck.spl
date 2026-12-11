@@ -1,0 +1,3 @@
+index=* source="*WinEventLog:System" SourceName="Microsoft-Windows-WER-SystemErrorReporting" EventCode=1001 ("0x0000003b" OR "0x0000012e")
+| table _time host Message
+| sort 0 _time

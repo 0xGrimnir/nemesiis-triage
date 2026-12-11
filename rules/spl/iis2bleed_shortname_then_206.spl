@@ -1,0 +1,10 @@
+index=* sourcetype="ms:iis:auto" (sc_status=206 OR (sc_status=404 cs_uri_stem="*~*"))
+| eval probe=if(sc_status=404 AND match(cs_uri_stem, "(?i)~\d+\.[a-z0-9]{1,3}$"), 1, 0)
+| where probe=1 OR sc_status=206
+| eval probe_time=if(probe=1, _time, null()), probe_uri=if(probe=1, cs_uri_stem, null()), probe_win32=if(probe=1, sc_win32_status, null())
+| sort 0 host c_ip _time
+| streamstats current=f last(probe_time) as last_probe_time last(probe_uri) as last_probe_uri last(probe_win32) as last_probe_win32 by host c_ip
+| where sc_status=206 AND isnotnull(last_probe_time) AND _time - last_probe_time <= 300
+| stats count as responses min(_time) as first_response max(_time) as last_response sum(sc_bytes) as bytes values(cs_uri_stem) as uris values(last_probe_uri) as probes values(last_probe_win32) as probe_win32 by host c_ip
+| convert ctime(first_response) ctime(last_response)
+| sort 0 first_response

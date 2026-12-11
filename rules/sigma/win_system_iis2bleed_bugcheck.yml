@@ -1,0 +1,26 @@
+title: Bugcheck 0x3B Or 0x12E On An IIS Server
+id: 55f7d9e2-9c39-4f80-9873-6debbe109a30
+status: experimental
+description: Detects a system crash with bugcheck 0x3B or 0x12E (INVALID_MDL_RANGE). On an unpatched IIS server serving HTTP/2 or HTTP/3, repeated crashes of this kind can be failed IIS2Bleed (CVE-2026-145705) attempts with small ranges. Scope to IIS servers.
+references:
+    - https://iis2bleed.com/
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+tags:
+    - attack.impact
+    - attack.t1499
+    - cve.2026-145705
+logsource:
+    product: windows
+    service: system
+detection:
+    selection:
+        Provider_Name: 'Microsoft-Windows-WER-SystemErrorReporting'
+        EventID: 1001
+    selection_code:
+        - '0x0000003b'
+        - '0x0000012e'
+    condition: selection and selection_code
+falsepositives:
+    - Driver and hardware faults; 0x3B has many unrelated causes
+level: medium

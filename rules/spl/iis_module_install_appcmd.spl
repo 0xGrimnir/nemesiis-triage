@@ -1,0 +1,5 @@
+index=* ((source="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1) OR EventCode=4688) ("appcmd" ("install module" OR "add module"))
+| eval cmdline=coalesce(CommandLine, Process_Command_Line)
+| where match(lower(cmdline), "appcmd(\.exe)?\"?\s+(install|add)\s+module")
+| table _time host cmdline
+| sort 0 _time

@@ -1,0 +1,6 @@
+Event
+| where TimeGenerated > ago(30d)
+| where Source == "ASP.NET 4.0.30319.0" and EventID == 1316
+| summarize Failures = count() by Computer, bin(TimeGenerated, 10m)
+| where Failures >= 10
+| order by TimeGenerated asc

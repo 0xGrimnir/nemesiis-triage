@@ -1,0 +1,7 @@
+let children = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "certutil.exe", "whoami.exe", "nltest.exe", "net.exe", "net1.exe", "systeminfo.exe", "tasklist.exe", "rundll32.exe", "regsvr32.exe", "mshta.exe", "cscript.exe", "wscript.exe", "bitsadmin.exe", "schtasks.exe", "curl.exe"]);
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where InitiatingProcessFileName =~ "w3wp.exe"
+| where FileName in~ (children)
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessCommandLine
+| order by Timestamp asc

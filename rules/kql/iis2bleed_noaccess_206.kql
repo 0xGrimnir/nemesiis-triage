@@ -1,0 +1,5 @@
+W3CIISLog
+| where TimeGenerated > ago(30d)
+| where scStatus == "206" and scWin32Status == "998"
+| project TimeGenerated, Computer, sSiteName, cIP, csUserAgent, scBytes, csUriStem
+| order by TimeGenerated asc

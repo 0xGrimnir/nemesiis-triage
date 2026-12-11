@@ -1,0 +1,5 @@
+index=* ((source="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1 ParentImage="*\\w3wp.exe") OR (EventCode=4688 (Creator_Process_Name="*\\w3wp.exe" OR Parent_Process_Name="*\\w3wp.exe")))
+| eval child=lower(coalesce(Image, New_Process_Name)), cmdline=coalesce(CommandLine, Process_Command_Line)
+| where match(child, "\\\\(cmd|powershell|pwsh|certutil|whoami|nltest|net|net1|systeminfo|tasklist|rundll32|regsvr32|mshta|cscript|wscript|bitsadmin|schtasks|curl)\.exe$")
+| table _time host child cmdline
+| sort 0 _time

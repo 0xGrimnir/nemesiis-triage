@@ -1,0 +1,9 @@
+let children = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "certutil.exe", "whoami.exe", "nltest.exe", "net.exe", "net1.exe", "systeminfo.exe", "tasklist.exe", "rundll32.exe", "regsvr32.exe", "mshta.exe", "cscript.exe", "wscript.exe", "bitsadmin.exe", "schtasks.exe", "curl.exe"]);
+SecurityEvent
+| where TimeGenerated > ago(30d)
+| where EventID == 4688
+| where ParentProcessName endswith @"\w3wp.exe"
+| extend Child = tostring(split(NewProcessName, @"\")[-1])
+| where Child in~ (children)
+| project TimeGenerated, Computer, SubjectUserName, NewProcessName, CommandLine
+| order by TimeGenerated asc

@@ -1,0 +1,13 @@
+let lookback = 30d;
+let window = 5m;
+let probes = W3CIISLog
+    | where TimeGenerated > ago(lookback)
+    | where scStatus == "404" and csUriStem matches regex @"(?i)~\d+\.[a-z0-9]{1,3}$"
+    | project ProbeTime = TimeGenerated, Computer, cIP, ProbeUri = csUriStem, ProbeWin32 = scWin32Status;
+W3CIISLog
+| where TimeGenerated > ago(lookback)
+| where scStatus == "206"
+| join kind=inner probes on Computer, cIP
+| where TimeGenerated between ((ProbeTime - window) .. (ProbeTime + window))
+| summarize Responses = dcount(strcat(tostring(TimeGenerated), csUriStem)), FirstResponse = min(TimeGenerated), LastResponse = max(TimeGenerated), Bytes = sum(scBytes), Uris = make_set(csUriStem, 20), Probes = make_set(ProbeUri, 20), ExistingShortNameHits = countif(ProbeWin32 == "0") by Computer, cIP
+| order by FirstResponse asc

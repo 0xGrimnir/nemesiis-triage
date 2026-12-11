@@ -1,0 +1,63 @@
+title: IIS 8.3 Short-Name Request For A Config File
+name: iis2bleed_shortname_config
+id: 27820206-f2b7-4689-94b1-c987cfe382c5
+status: experimental
+description: Detects requests for an 8.3 short name ending in .CON, the IIS2Bleed (CVE-2026-145705) step that pulls web.config into the IIS file cache. Win32 status 0 means the short name exists.
+references:
+    - https://iis2bleed.com/
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+tags:
+    - attack.discovery
+    - attack.t1083
+    - cve.2026-145705
+logsource:
+    category: webserver
+detection:
+    selection:
+        cs-uri-stem|re: '(?i)~\d+\.con$'
+    condition: selection
+falsepositives:
+    - 8.3 short-name scanners (usually Win32 status 2)
+level: medium
+---
+title: IIS Partial Content Response
+name: iis2bleed_partial_content
+id: 8ffe15a7-40d2-49e9-a9e7-8382f33024fd
+status: experimental
+description: A 206 Partial Content response. Used only as the second half of the IIS2Bleed correlation below.
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+logsource:
+    category: webserver
+detection:
+    selection:
+        sc-status: 206
+    condition: selection
+level: informational
+---
+title: IIS2Bleed Short-Name Probe Followed By Partial Content
+id: 376dc966-1891-4187-a05d-c5b6aa3a9036
+status: experimental
+description: Detects a config short-name request followed by a 206 to the same client within five minutes, the log signature of the IIS2Bleed http.sys over-read leaking web.config contents. Confirming which bytes left needs separate evidence.
+references:
+    - https://iis2bleed.com/
+    - https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+tags:
+    - attack.collection
+    - attack.credential-access
+    - attack.t1552.001
+    - cve.2026-145705
+correlation:
+    type: temporal_ordered
+    rules:
+        - iis2bleed_shortname_config
+        - iis2bleed_partial_content
+    group-by:
+        - c-ip
+    timespan: 5m
+falsepositives:
+    - A client that scans short names and also downloads media with range requests
+level: high

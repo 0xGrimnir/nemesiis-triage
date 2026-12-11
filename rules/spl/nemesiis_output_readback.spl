@@ -1,0 +1,4 @@
+index=* sourcetype="ms:iis:auto" sc_status=200 (cs_uri_stem="*/o_*.txt" OR cs_uri_stem="*/nmx_*.txt")
+| regex cs_uri_stem="(?i)/(o_[a-z0-9]{6}|nmx_[0-9a-f]{8})\.txt$"
+| table _time host c_ip cs_User_Agent sc_status sc_bytes cs_uri_stem
+| sort 0 _time

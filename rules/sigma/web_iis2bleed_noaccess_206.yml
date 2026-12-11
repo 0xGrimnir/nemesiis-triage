@@ -1,0 +1,22 @@
+title: IIS2Bleed Partial Content With ERROR_NOACCESS
+id: 59f2d620-80e2-4746-940a-ac4ffc0d94d4
+status: experimental
+description: Detects a 206 response logged with Win32 status 998 (ERROR_NOACCESS), seen when the IIS2Bleed (CVE-2026-145705) multi-range over-read runs past the cached file buffer.
+references:
+    - https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+tags:
+    - attack.collection
+    - attack.t1005
+    - cve.2026-145705
+logsource:
+    category: webserver
+detection:
+    selection:
+        sc-status: 206
+        sc-win32-status: 998
+    condition: selection
+falsepositives:
+    - Unknown
+level: high

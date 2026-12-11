@@ -1,0 +1,26 @@
+title: IIS Module Installed With Appcmd
+id: e2753c52-d5a4-4586-acf8-58aef1e86164
+status: experimental
+description: Detects appcmd.exe installing or adding an IIS module, a common way to plant a persistent IIS backdoor after a web server compromise.
+references:
+    - https://www.splunk.com/en_us/blog/security/sharepoint-exploits-and-the-hidden-threat-of-iis-module-persistence.html
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+tags:
+    - attack.persistence
+    - attack.t1505.004
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_img:
+        - Image|endswith: '\appcmd.exe'
+        - OriginalFileName: 'appcmd.exe'
+    selection_cli:
+        CommandLine|contains:
+            - 'install module'
+            - 'add module'
+    condition: all of selection_*
+falsepositives:
+    - Administrators installing IIS modules during planned changes
+level: medium

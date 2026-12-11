@@ -1,0 +1,44 @@
+title: IIS Worker Spawns Shell Or Reconnaissance Tool
+id: af443424-227e-43e8-8be8-501f9a7fb808
+status: experimental
+description: Detects w3wp.exe starting a shell, script host or reconnaissance binary. This is how NemesIIS payloads and webshells run commands, and it fires whatever the transport, including TLS the network cannot see.
+references:
+    - https://www.huntress.com/blog/nemesiis-exploitation-iis-aspnet
+author: Tyler L. Jones (Jones Unlimited)
+date: 2026-12-11
+tags:
+    - attack.execution
+    - attack.t1059
+    - attack.persistence
+    - attack.t1505.003
+    - cve.2026-142748
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_parent:
+        ParentImage|endswith: '\w3wp.exe'
+    selection_child:
+        Image|endswith:
+            - '\cmd.exe'
+            - '\powershell.exe'
+            - '\pwsh.exe'
+            - '\certutil.exe'
+            - '\whoami.exe'
+            - '\nltest.exe'
+            - '\net.exe'
+            - '\net1.exe'
+            - '\systeminfo.exe'
+            - '\tasklist.exe'
+            - '\rundll32.exe'
+            - '\regsvr32.exe'
+            - '\mshta.exe'
+            - '\cscript.exe'
+            - '\wscript.exe'
+            - '\bitsadmin.exe'
+            - '\schtasks.exe'
+            - '\curl.exe'
+    condition: all of selection_*
+falsepositives:
+    - Line-of-business applications that legitimately shell out; baseline per server
+level: high
