@@ -1275,3 +1275,7 @@ Retrieved December 11, 2026. Together they support the statement that Microsoft 
 ### Primary research not retrieved
 
 The Searchlight Cyber write-up (Adam Kues) and the researchers' site iis2bleed.com, with Equixly's analysis, are the original sources for the two root causes. My descriptions of them rely on the secondary sources above, which quote and summarize them.
+
+---
+
+The words and views in this paper are my own. They do not reflect the opinion of my employer or of any other organization.
