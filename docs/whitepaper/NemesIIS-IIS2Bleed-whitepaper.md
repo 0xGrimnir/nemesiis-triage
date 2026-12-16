@@ -696,7 +696,7 @@ The window from patch to mass exploitation was under a day, and in Case C the ma
 
 ## Appendix A: detection rule pack
 
-Seven Sigma rules and 13 queries across five SIEM and EDR platforms cover both CVEs from request to key abuse. The full YAML, with metadata, references and ATT&CK tags, is in the rule pack that accompanies this paper; the detection logic is reproduced here.
+Seven Sigma rules and 13 queries across five SIEM and EDR platforms cover both CVEs from request to key abuse. The detection logic is reproduced here. The repository's [`rules/` folder](https://github.com/0xGrimnir/nemesiis-triage/tree/main/rules) holds a separate, maintained rule pack for the same two CVEs.
 
 ### Sigma rules
 
@@ -1126,7 +1126,7 @@ rule NemesIIS_Tool_Output_Markers
 
 ## Appendix C: indicators of compromise
 
-The full indicator set has 297 entries: 68 from the five cases and the rest consolidated from public reporting, each with its source and a fidelity rating. It ships as `NemesIIS-IIS2Bleed-IOCs.csv` with columns `category, type, indicator, context, source, fidelity`. The tables below list the indicators I observed first-hand.
+The full indicator set has 297 entries: 68 from the five cases and the rest consolidated from public reporting, each with its source and a fidelity rating. The tables below list the indicators I observed first-hand.
 
 Fidelity: **high** means seen only in exploitation; **medium** needs context; **low** is common in benign traffic and is useful only alongside other evidence; **context** is an environmental fact, not an alert. Source IPs are mostly VPS, VPN and cloud addresses that rotate; block them, but do not treat their absence as a clean result.
 

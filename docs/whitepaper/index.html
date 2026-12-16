@@ -237,7 +237,7 @@ td code{font-size:12.5px}
 <p class="by">Tyler Jones</p><p class="dates">Published December 11, 2026. Sources retrieved December 9 to 11, 2026.</p></div>
 <aside class="info" aria-label="Article information"><dl>
 <div><dt>License</dt><dd><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></dd></div><div><dt>Source</dt><dd><a href="NemesIIS-IIS2Bleed-whitepaper.md">Markdown file</a></dd></div>
-<div><dt>Length</dt><dd>13,446 words, about 58 minutes</dd></div>
+<div><dt>Length</dt><dd>13,431 words, about 58 minutes</dd></div>
 <div><dt>Contents</dt><dd>15 sections and 3 appendices</dd></div>
 <div><dt>Exhibits</dt><dd>28 tables, 2 figures and 22 listings</dd></div>
 <div><dt>Subjects</dt><dd>CVE-2026-142748, CVE-2026-145705 and CVE-2026-105519</dd></div></dl>
@@ -1365,7 +1365,7 @@ td code{font-size:12.5px}
 <li>The real source addresses behind the proxies in Cases C and D.</li>
 <li>Whether forged ViewState was used after the thefts in Cases C and E.</li>
 <li>Whether IIS2Bleed was attempted in a way the available logs could not show. My log review found no trace, but default IIS logging does not record the <code>Range</code> header, so that result is not conclusive.</li>
-</ul></section><section id="sa" class="sec"><h2><span class="n">Appendix A</span><span class="t">Detection rule pack</span></h2><p>Seven Sigma rules and 13 queries across five SIEM and EDR platforms cover both CVEs from request to key abuse. The full YAML, with metadata, references and ATT&amp;CK tags, is in the rule pack that accompanies this paper; the detection logic is reproduced here.</p><h3 id="sa-1">Sigma rules</h3><figure class="tbl w2" id="t20"><figcaption><span class="xn">Table 20</span><span class="xc">Sigma rules</span></figcaption><div class="scroll"><table>
+</ul></section><section id="sa" class="sec"><h2><span class="n">Appendix A</span><span class="t">Detection rule pack</span></h2><aside class="mg"><span class="mg-s"><a href="https://github.com/0xGrimnir/nemesiis-triage/tree/main/rules">rules/ folder</a></span></aside><p>Seven Sigma rules and 13 queries across five SIEM and EDR platforms cover both CVEs from request to key abuse. The detection logic is reproduced here. The repository's <a href="https://github.com/0xGrimnir/nemesiis-triage/tree/main/rules"><code>rules/</code> folder</a> holds a separate, maintained rule pack for the same two CVEs.</p><h3 id="sa-1">Sigma rules</h3><figure class="tbl w2" id="t20"><figcaption><span class="xn">Table 20</span><span class="xc">Sigma rules</span></figcaption><div class="scroll"><table>
 <thead>
 <tr>
 <th>Rule</th>
@@ -1758,7 +1758,7 @@ rule NemesIIS_Tool_Output_Markers
     condition:
         filesize &lt; 10MB and any of them
 }
-</code></pre></figure></section><section id="sc" class="sec"><h2><span class="n">Appendix C</span><span class="t">Indicators of compromise</span></h2><p>The full indicator set has 297 entries: 68 from the five cases and the rest consolidated from public reporting, each with its source and a fidelity rating. It ships as <code>NemesIIS-IIS2Bleed-IOCs.csv</code> with columns <code>category, type, indicator, context, source, fidelity</code>. The tables below list the indicators I observed first-hand.</p><p>Fidelity: <strong>high</strong> means seen only in exploitation; <strong>medium</strong> needs context; <strong>low</strong> is common in benign traffic and is useful only alongside other evidence; <strong>context</strong> is an environmental fact, not an alert. Source IPs are mostly VPS, VPN and cloud addresses that rotate; block them, but do not treat their absence as a clean result.</p><h3 id="sc-1">Source addresses with confirmed or attempted execution</h3><figure class="tbl w2" id="t22"><figcaption><span class="xn">Table 22</span><span class="xc">Source addresses with confirmed or attempted execution</span></figcaption><div class="scroll"><table>
+</code></pre></figure></section><section id="sc" class="sec"><h2><span class="n">Appendix C</span><span class="t">Indicators of compromise</span></h2><p>The full indicator set has 297 entries: 68 from the five cases and the rest consolidated from public reporting, each with its source and a fidelity rating. The tables below list the indicators I observed first-hand.</p><p>Fidelity: <strong>high</strong> means seen only in exploitation; <strong>medium</strong> needs context; <strong>low</strong> is common in benign traffic and is useful only alongside other evidence; <strong>context</strong> is an environmental fact, not an alert. Source IPs are mostly VPS, VPN and cloud addresses that rotate; block them, but do not treat their absence as a clean result.</p><h3 id="sc-1">Source addresses with confirmed or attempted execution</h3><figure class="tbl w2" id="t22"><figcaption><span class="xn">Table 22</span><span class="xc">Source addresses with confirmed or attempted execution</span></figcaption><div class="scroll"><table>
 <thead>
 <tr>
 <th>IP address</th>
