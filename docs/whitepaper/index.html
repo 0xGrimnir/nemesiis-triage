@@ -1,0 +1,2273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>NemesIIS and IIS2Bleed: exploitation, forensics and detection from five investigations</title>
+<meta name="description" content="A white paper by Tyler Jones on the NemesIIS (CVE-2026-142748) and IIS2Bleed (CVE-2026-145705) vulnerabilities in IIS and ASP.NET. It covers exploitation seen in five investigations, the forensic artifacts each exploit leaves, machineKey theft, and detection rules.">
+<meta name="author" content="Tyler Jones">
+<meta name="citation_title" content="NemesIIS and IIS2Bleed: exploitation, forensics and detection from five investigations">
+<meta name="citation_author" content="Jones, Tyler">
+<meta name="citation_publication_date" content="2026/12/11">
+<meta property="og:type" content="article">
+<meta property="og:title" content="NemesIIS and IIS2Bleed: exploitation, forensics and detection from five investigations">
+<meta property="og:description" content="A white paper by Tyler Jones on the NemesIIS (CVE-2026-142748) and IIS2Bleed (CVE-2026-145705) vulnerabilities in IIS and ASP.NET. It covers exploitation seen in five investigations, the forensic artifacts each exploit leaves, machineKey theft, and detection rules.">
+<link rel="license" href="https://creativecommons.org/licenses/by/4.0/">
+<style>
+:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}img{max-width:100%}[hidden]{display:none!important}
+/* JOURNAL ARTICLE
+   LAYOUT an open-access article page: title and article information side by side, four views behind tabs,
+          and in the full text a 41rem measure with sources and assessed findings set in the right margin.
+   COLOUR white paper, black ink, and one editor's blue for marks and the current view.
+   TYPE   Newsreader (standing in for Tiempos Text), Instrument Sans (for Söhne) and Commit Mono (for Söhne Mono). */
+:root{color-scheme:light;
+  --bg:#FCFCFA;--ink:#14161B;--mute:#5A606B;--line:#D8DBE0;--acc:#1E3FAE;--surface:#F2F3F6;
+  --f-text:'Newsreader','Iowan Old Style','Palatino Linotype',Georgia,serif;
+  --f-ui:'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-mono:'Commit Mono',ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  --stick:52px;--mg:17rem}
+/* Shared content styles. Every color and face comes from the concept's own tokens. */
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-text);overflow-x:clip;-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility}
+a{color:inherit;text-decoration-line:underline;text-decoration-color:var(--line);text-decoration-thickness:1px;text-underline-offset:.2em}
+a:hover{color:var(--acc);text-decoration-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3{text-wrap:balance}
+figure{margin:0}
+code{font-family:var(--f-mono);font-size:.875em;overflow-wrap:anywhere}
+pre{margin:0;overflow-x:auto;font-family:var(--f-mono);tab-size:2;-webkit-overflow-scrolling:touch}
+pre code{font-size:inherit;overflow-wrap:normal}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;vertical-align:top}
+.tbl.w2 table{min-width:680px}
+.tbl.w3 table{min-width:920px}
+h1,h2,h3,p,li,dd,figcaption{overflow-wrap:break-word}
+.xc{overflow-wrap:anywhere}
+.xn{white-space:nowrap;flex:none}
+.lst figcaption{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+.lst .xc{flex:1 1 200px}
+.copy{flex:none;border:1px solid var(--line);background:transparent;padding:3px 10px;font-family:var(--f-ui);font-size:12px;line-height:1.4}
+.copy:hover{border-color:var(--acc);color:var(--acc)}
+.copy[data-done]{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+
+/* Figures drawn in markup so they take the concept's type and color */
+.dia{font-family:var(--f-ui);font-size:14px;line-height:1.45}
+.dia code{font-size:.92em}
+.routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border:1px solid var(--ink)}
+.routes .lane{padding:18px 20px 20px;display:grid;gap:14px;align-content:start}
+.routes .lane+.lane{border-left:1px solid var(--ink)}
+.lane-h{font-family:var(--f-mono);font-size:12px;letter-spacing:.03em}
+.lane-h b{display:block;font-family:var(--f-ui);font-size:19px;letter-spacing:0;font-weight:700;margin-bottom:2px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.steps li{position:relative;padding:8px 0 8px 26px;border-top:1px solid var(--line)}
+.steps li::before{content:counter(st);counter-increment:st;position:absolute;left:0;top:9px;font-family:var(--f-mono);font-size:12px;color:var(--mute)}
+.steps{counter-reset:st}
+.dia .steps,.dia .reach{margin:0;padding:0;max-width:none}
+.dia .steps li,.dia .reach li{margin-bottom:0}
+.reach{list-style:none;margin:0;padding:0;display:grid;gap:0;border-top:1px solid var(--ink)}
+.reach li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.reach .v{font-family:var(--f-mono);font-size:11.5px;letter-spacing:.03em;padding-top:2px}
+.reach .yes .v{color:var(--acc)}
+.reach .no{color:var(--mute)}
+.routes .join{grid-column:1/-1;border-top:1px solid var(--ink);padding:14px 20px;background:var(--ink);color:var(--bg)}
+.tiers{border:1px solid var(--ink);display:grid}
+.tiers .q{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);border-bottom:1px solid var(--ink)}
+.tiers .q:last-child{border-bottom:0}
+.tiers .ask{padding:16px 20px;display:grid;gap:4px;align-content:start}
+.tiers .ask span{font-family:var(--f-mono);font-size:12px;color:var(--mute)}
+.tiers .ask b{font-size:17px;font-weight:700;line-height:1.3}
+.tiers .ans{border-left:1px solid var(--ink);display:grid}
+.tiers .ans>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:10px 20px;border-bottom:1px solid var(--line);align-items:baseline}
+.tiers .ans>div:last-child{border-bottom:0}
+.tiers .t{font-family:var(--f-mono);font-size:12px;white-space:nowrap}
+.tiers .t b{color:var(--acc);font-weight:500}
+.tiers .next{color:var(--mute)}
+@media(max-width:640px){
+  .routes{grid-template-columns:minmax(0,1fr)}
+  .routes .lane+.lane{border-left:0;border-top:1px solid var(--ink)}
+  .tiers .q{grid-template-columns:minmax(0,1fr)}
+  .tiers .ans{border-left:0;border-top:1px solid var(--line)}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media print{
+  :root{--bg:#fff;--ink:#000;--mute:#444;--line:#bbb;--acc:#000;--surface:#fff}
+  body{font-size:10.5pt}
+  .noprint,.copy{display:none!important}
+  .scroll,pre{overflow:visible}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere}
+  .tbl table{min-width:0!important}
+  figure,tr{break-inside:avoid}
+  h2,h3{break-after:avoid}
+  a{text-decoration:none}
+}
+
+body{font-size:19px;line-height:1.58;font-optical-sizing:auto}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.mast{font:13.5px/1.4 var(--f-ui);border-bottom:1px solid var(--ink)}
+.mast .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 24px;padding-block:12px}
+.mast p{margin:0}
+.mast a{text-decoration:none}
+.mast p span{margin-left:12px;padding-left:12px;border-left:1px solid var(--line);color:var(--mute)}
+
+.front{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(280px,1fr);gap:40px 72px;padding-block:56px 52px;align-items:start}
+.kicker{margin:0 0 22px;font:600 12px var(--f-ui);letter-spacing:.09em;text-transform:uppercase;color:var(--acc)}
+h1{margin:0;font-weight:500;font-size:clamp(42px,5.9vw,88px);line-height:.97;letter-spacing:-.024em}
+h1 span{display:block;margin-top:.4em;max-width:21em;font-size:.4em;line-height:1.2;font-style:italic;font-weight:400;letter-spacing:-.004em;color:var(--mute)}
+.by{margin:36px 0 0;font-size:22px;line-height:1.3}
+.dates{margin:4px 0 0;font:14px/1.45 var(--f-ui);color:var(--mute)}
+.info{font:14px/1.45 var(--f-ui);border-top:2px solid var(--ink)}
+.info dl{margin:0}
+.info dl div{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.info dt{color:var(--mute)}
+.info dd{margin:0}
+.cite{margin-top:20px}
+.cite-h{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 12px;font-weight:600}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line)}
+.seg button{border:0;background:transparent;padding:5px 11px;font:500 12.5px/1.3 var(--f-ui);color:var(--mute)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.cite figure{display:grid;gap:10px;justify-items:start;margin-top:10px;padding:12px 14px;background:var(--surface)}
+.cite pre{font-size:12.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.tabs{position:sticky;top:env(safe-area-inset-top,0px);z-index:6;background:var(--bg);border-top:1px solid var(--ink);border-bottom:1px solid var(--line);font-family:var(--f-ui)}
+.tabs .wrap{display:flex;gap:0 34px;overflow-x:auto;scrollbar-width:none}
+.tabs a{flex:none;padding:14px 0 12px;margin-bottom:-1px;border-bottom:2px solid transparent;font-size:15px;font-weight:600;line-height:1.4;text-decoration:none;color:var(--mute)}
+.tabs a span{margin-left:4px;font-weight:400;font-size:13px}
+.tabs a:hover{color:var(--ink)}
+.tabs a[aria-current=true]{color:var(--ink);border-bottom-color:var(--acc)}
+
+.view{padding-block:52px 24px;scroll-margin-top:var(--stick)}
+.js .view{display:none}
+.js .view.on{display:block}
+#exhibits{display:none}
+.js #exhibits.on{display:block}
+
+.solo{max-width:41rem}
+.prose p{margin:0 0 1em}
+.prose ul,.prose ol{margin:0 0 1em;padding-left:1.25em}
+.prose li{margin-bottom:.4em}
+.prose strong{font-weight:650}
+.sec{margin-top:68px;scroll-margin-top:calc(var(--stick) + 20px)}
+.sec:first-child{margin-top:0}
+h2{margin:0 0 .65em;padding-top:16px;border-top:1px solid var(--ink);font-weight:500;font-size:clamp(28px,2.7vw,36px);line-height:1.1;letter-spacing:-.014em}
+h2 .n{display:block;margin-bottom:8px;font-style:italic;font-weight:400;font-size:19px;letter-spacing:0;color:var(--acc)}
+.solo h2 .n{display:none}
+h3{margin:2.1em 0 .65em;font:600 17px/1.3 var(--f-ui);scroll-margin-top:calc(var(--stick) + 20px)}
+.tbl,.lst,.fig{margin:1.6em 0 2em;clear:right;scroll-margin-top:calc(var(--stick) + 18px)}
+figcaption{padding-bottom:9px;font:13px/1.4 var(--f-ui);color:var(--mute)}
+figcaption .xn{font-weight:600;color:var(--ink);margin-right:10px}
+.lst figcaption .xl{font:12px var(--f-mono)}
+table{font:14.5px/1.45 var(--f-ui)}
+th{padding:8px 14px 8px 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);font-size:12.5px;font-weight:600}
+td{padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}
+td code{font-size:12.5px}
+.lst pre{padding:16px 18px;background:var(--surface);font-size:13px;line-height:1.65}
+.more{margin-top:2em;font:600 15px var(--f-ui)}
+.more a{color:var(--acc);text-decoration-color:var(--acc)}
+
+.cols{display:grid;grid-template-columns:190px minmax(0,1fr);gap:64px;align-items:start}
+.cols .prose{max-width:calc(41rem + var(--mg));padding-right:var(--mg)}
+.cols .tbl,.cols .lst,.cols .fig{margin-right:calc(-1 * var(--mg))}
+.mg{float:right;clear:right;width:14rem;margin:.4em -16rem 0 0;font:12.5px/1.45 var(--f-ui);color:var(--mute)}
+.prose li>.mg{margin-top:.35em}
+.mg-k{display:block;font-weight:600;color:var(--acc)}
+.mg-s{display:block}
+.mg-s::before{content:"Sources: "}
+.rail{position:sticky;top:calc(var(--stick) + 24px + env(safe-area-inset-top,0px));max-height:calc(100vh - var(--stick) - 48px);overflow:auto;font:13.5px/1.35 var(--f-ui)}
+.rail p{margin:0 0 10px;font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
+.rail ol{list-style:none;margin:0;padding:0}
+.rail a{display:grid;grid-template-columns:26px minmax(0,1fr);padding:5px 0;text-decoration:none;color:var(--mute)}
+.rail .n{font-variant-numeric:tabular-nums}
+.rail a:hover{color:var(--ink)}
+.rail a.on{color:var(--ink);font-weight:600}
+.rail a.on .n{color:var(--acc)}
+
+.xcols{display:grid;grid-template-columns:minmax(260px,370px) minmax(0,1fr);gap:56px;align-items:start}
+.xlist{font-family:var(--f-ui)}
+.xlist ol{list-style:none;margin:14px 0 0;padding:0;max-height:calc(100vh - 200px);min-height:260px;overflow:auto;border-top:1px solid var(--ink)}
+.ex{display:grid;grid-template-columns:82px minmax(0,1fr);gap:1px 12px;width:100%;padding:9px 10px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;font-size:14px;line-height:1.35}
+.ex .xn{font-weight:600}
+.ex .xs{grid-column:2;font-size:12.5px;color:var(--mute)}
+.ex:hover{background:var(--surface)}
+.ex[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ex[aria-pressed=true] .xs{color:inherit;opacity:.72}
+.xview{position:sticky;top:calc(var(--stick) + 24px);max-height:calc(100vh - var(--stick) - 48px);overflow:auto}
+.xview .tbl,.xview .lst,.xview .fig{margin:0}
+.xview .hint,.xview .go{margin:0;font:14px/1.45 var(--f-ui);color:var(--mute)}
+.xview .go{margin-top:14px}
+.end{margin-top:56px;border-top:1px solid var(--ink);font:14px/1.5 var(--f-ui);color:var(--mute)}
+.end .wrap{padding-block:20px 56px}
+.end p{margin:0 0 4px}
+
+@media(max-width:1180px){
+  .cols .prose{max-width:41rem;padding-right:0}
+  .cols .tbl,.cols .lst,.cols .fig{margin-right:0}
+  .mg{float:none;width:auto;margin:0 0 .25em}
+  .mg-k,.mg-s{display:inline}
+  .mg-k::after{content:". "}
+}
+@media(max-width:900px){
+  .front{grid-template-columns:minmax(0,1fr);padding-block:40px 40px}
+  .cols{grid-template-columns:minmax(0,1fr)}
+  .rail{display:none}
+  .xcols{grid-template-columns:minmax(0,1fr);gap:28px}
+  .xlist ol{max-height:44vh}
+  .xview{position:static;max-height:none;scroll-margin-top:calc(var(--stick) + 12px)}
+  .tabs .wrap{gap:0 22px}
+  .view{padding-block:36px 16px}
+}
+@media(max-width:480px){body{font-size:18px}}
+@media print{.js .view{display:block}.tabs{display:none}.cols{display:block}.cols .prose{padding-right:0}.mg{float:none;margin:0}}
+
+@font-face{font-family:'Newsreader';font-style:normal;font-weight:200 800;font-display:swap;src:url(fonts/newsreader-latin-opsz-normal.woff2) format('woff2')}
+@font-face{font-family:'Newsreader';font-style:italic;font-weight:200 800;font-display:swap;src:url(fonts/newsreader-latin-wght-italic.woff2) format('woff2')}
+@font-face{font-family:'Instrument Sans';font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/instrument-sans-latin-wght-normal.woff2) format('woff2')}
+@font-face{font-family:'Commit Mono';font-style:normal;font-weight:400;font-display:swap;src:url(fonts/commit-mono-latin-400-normal.woff2) format('woff2')}
+</style>
+</head>
+<body>
+<header class="mast"><div class="wrap"><p><a href="../">NemesIIS &amp; IIS2Bleed Triage</a><span>Papers</span></p><p>Open access under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p></div></header>
+<div class="wrap front">
+<div class="head"><p class="kicker">Incident research</p><h1>NemesIIS and IIS2Bleed<span>Exploitation, forensics and detection from five investigations</span></h1>
+<p class="by">Tyler Jones</p><p class="dates">Published December 11, 2026. Sources retrieved December 9 to 11, 2026.</p></div>
+<aside class="info" aria-label="Article information"><dl>
+<div><dt>License</dt><dd><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></dd></div><div><dt>Source</dt><dd><a href="NemesIIS-IIS2Bleed-whitepaper.md">Markdown file</a></dd></div>
+<div><dt>Length</dt><dd>13,446 words, about 58 minutes</dd></div>
+<div><dt>Contents</dt><dd>15 sections and 3 appendices</dd></div>
+<div><dt>Exhibits</dt><dd>28 tables, 2 figures and 22 listings</dd></div>
+<div><dt>Subjects</dt><dd>CVE-2026-142748, CVE-2026-145705 and CVE-2026-105519</dd></div></dl>
+<div class="cite noprint"><div class="cite-h"><span>Cite this paper</span><span class="seg" role="group" aria-label="Citation format"><button type="button" id="cite-plain" aria-pressed="true">Plain</button><button type="button" id="cite-bib" aria-pressed="false">BibTeX</button></span></div>
+<figure><pre id="cite-text" data-plain="Tyler Jones. “NemesIIS and IIS2Bleed: exploitation, forensics and detection from five investigations.” White paper, December 11, 2026. Licensed under CC BY 4.0." data-bib="@techreport{jones2026nemesiis,
+  author = {Jones, Tyler},
+  title  = {NemesIIS and IIS2Bleed: exploitation, forensics and detection from five investigations},
+  type   = {White paper},
+  year   = {2026},
+  month  = dec,
+  note   = {Licensed under CC BY 4.0}
+}">Tyler Jones. “NemesIIS and IIS2Bleed: exploitation, forensics and detection from five investigations.” White paper, December 11, 2026. Licensed under CC BY 4.0.</pre><button type="button" class="copy">Copy</button></figure></div></aside>
+</div>
+<nav class="tabs noprint" id="tabs" aria-label="Views of this paper"><div class="wrap">
+<a href="#summary" data-view="summary">Summary</a><a href="#fulltext" data-view="fulltext">Full text</a><a href="#exhibits" data-view="exhibits">Tables, figures and listings <span>52</span></a><a href="#references" data-view="references">References <span>22</span></a></div></nav>
+<main class="wrap">
+<div class="view" id="summary" data-view="summary"><div class="prose solo"><section id="s1" class="sec"><h2><span class="n">1</span><span class="t">Executive summary</span></h2><p>NemesIIS (CVE-2026-142748) was exploited on all seven servers I examined across five environments between one and three days after Microsoft's December 8, 2026 fix. On two of the five, attackers went past proof-of-concept probes: they collected credentials and stole ASP.NET machineKeys, which keep working after the patch is installed. I reviewed the IIS logs in all five cases for traces of IIS2Bleed (CVE-2026-145705) and found no evidence of exploitation. With no case evidence to draw on, this paper covers IIS2Bleed from published research and my own analysis, and labels it that way throughout.</p><p>The five cases split cleanly by attacker intent:</p><figure class="tbl w2" id="t1"><figcaption><span class="xn">Table 1</span><span class="xc">Executive summary</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Environment</th>
+<th>What the attacker achieved</th>
+<th>Severity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>Single IIS server with EDR</td>
+<td>Two payloads compiled (x86 and amd64) for a <code>whoami</code> command probe</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>B</td>
+<td>Single IIS server with EDR</td>
+<td>Two scanner payloads that disclosed the hostname, no child process</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>C</td>
+<td>Web portal behind an application delivery controller</td>
+<td>18-command recon as a domain service account, credential sweep, autogenerated machineKey theft 42 minutes later</td>
+<td>Critical</td>
+</tr>
+<tr>
+<td>D</td>
+<td>Windows Server 2016 behind a load balancer</td>
+<td>Six hostname probes; a 24-request command loader that never compiled</td>
+<td>Low to moderate</td>
+</tr>
+<tr>
+<td>E</td>
+<td>Three servers, several IIS sites, at least one likely Server 2012 R2</td>
+<td>Interactive command execution by several actors, connection-string and machineKey theft on two hosts, exploitation of a third host three days after the patch</td>
+<td>Critical</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="s1-1">What I found that the published research does not cover</h3><ol>
+<li><strong>Status codes and response times do not show whether a request ran.</strong> One server compiled payloads in about 500 ms; another returned HTTP 500 after 30 to 38 seconds for a payload that did compile; a third returned fast HTTP 500s for payloads that never compiled. I match each log line to its compiled artifact through the 8-character hex token most tools embed in the payload. That is deterministic, and it is the method I recommend.</li>
+<li><strong>IIS byte counts show what left the server.</strong> IIS never logs response bodies or headers, but <code>sc-bytes</code> minus the fixed header size gives the length of what the payload wrote. In Case C this showed the attacker received the autogenerated key string, the default algorithms and 1,024 bytes of key material, which told me the keys were autogenerated before anyone opened the server.</li>
+<li><strong>The type of machineKey decides how far a theft reaches.</strong> Autogenerated, app-isolated keys are unique to one server and one identity. Explicit keys are usually shared across a farm. The rotation plan differs, and IIS2Bleed can only leak the explicit kind.</li>
+<li><strong>The forensic artifacts are often not where tools look.</strong> I found payloads compiled into the .NET 3.5 copy of the admin page on Server 2016, compile caches outside the framework folder, and payload DLLs whose <code>.compiled</code> file was gone.</li>
+<li><strong>Process telemetry misses most of this attack.</strong> Hostname probes, header markers and the four machineKey requests in Case C ran inside <code>w3wp.exe</code> and started no child process.</li>
+<li><strong>The same tools hit several of the environments.</strong> One mass scanner sent an identical request to two environments 52 seconds apart. A second tool hit two environments with the same three target folders.</li>
+</ol><h3 id="s1-2">What to do now</h3><ol>
+<li>Install the December 8 .NET Framework update <strong>and</strong> the December Windows cumulative update, then restart. They are separate packages: one fixes NemesIIS, the other fixes IIS2Bleed.</li>
+<li>On every IIS server that ran ASP.NET while unpatched, check the compile caches and IIS logs for exploitation before cleaning anything (section 11).</li>
+<li>Where exploitation is confirmed, rotate machineKeys after patching, invalidate sessions, and rotate every secret the app pool identity could read (section 13).</li>
+<li>Deploy the detection pack in Appendix A, including the in-process signals that process-based rules miss.</li>
+</ol></section>
+<p class="more noprint"><a href="#fulltext">Continue to the full text</a></p></div></div>
+<div class="view" id="fulltext" data-view="fulltext"><div class="cols"><nav class="rail noprint" aria-label="On this page"><p>On this page</p><ol><li><a href="#s2" data-sec="s2"><span class="n">2</span><span>Scope, method and evidence base</span></a></li><li><a href="#s3" data-sec="s3"><span class="n">3</span><span>How this paper differs from published research</span></a></li><li><a href="#s4" data-sec="s4"><span class="n">4</span><span>Background: the three IIS components both exploits abuse</span></a></li><li><a href="#s5" data-sec="s5"><span class="n">5</span><span>NemesIIS (CVE-2026-142748): root cause</span></a></li><li><a href="#s6" data-sec="s6"><span class="n">6</span><span>IIS2Bleed (CVE-2026-145705): root cause and the machineKey chain</span></a></li><li><a href="#s7" data-sec="s7"><span class="n">7</span><span>Exploitation in the wild: tooling, markers and operator clusters</span></a></li><li><a href="#s8" data-sec="s8"><span class="n">8</span><span>Case studies</span></a></li><li><a href="#s9" data-sec="s9"><span class="n">9</span><span>Payload reverse engineering: <code>.compiled</code> files and <code>App_Web</code> DLLs</span></a></li><li><a href="#s10" data-sec="s10"><span class="n">10</span><span>machineKey theft and post-patch persistence</span></a></li><li><a href="#s11" data-sec="s11"><span class="n">11</span><span>Forensic artifacts and how to read them</span></a></li><li><a href="#s12" data-sec="s12"><span class="n">12</span><span>Detection and hunting strategy</span></a></li><li><a href="#s13" data-sec="s13"><span class="n">13</span><span>Containment, remediation and recovery</span></a></li><li><a href="#s14" data-sec="s14"><span class="n">14</span><span>Related: CVE-2026-105519, the IIS Forms Authentication bypass</span></a></li><li><a href="#s15" data-sec="s15"><span class="n">15</span><span>Lessons and recommendations</span></a></li><li><a href="#sa" data-sec="sa"><span class="n">A</span><span>Detection rule pack</span></a></li><li><a href="#sb" data-sec="sb"><span class="n">B</span><span>YARA rules</span></a></li><li><a href="#sc" data-sec="sc"><span class="n">C</span><span>Indicators of compromise</span></a></li></ol></nav>
+<div class="prose"><section id="s2" class="sec"><h2><span class="n">2</span><span class="t">Scope, method and evidence base</span></h2><p>This paper draws on five investigations I worked between December 9 and 11, 2026, plus a review of 13 published analyses. Every finding is labelled with where it came from: <strong>observed</strong> (my case evidence), <strong>published</strong> (a cited source), or <strong>assessed</strong> (my inference, with the reasoning shown).</p><h3 id="s2-1">Evidence I worked from</h3><figure class="tbl" id="t2"><figcaption><span class="xn">Table 2</span><span class="xc">Evidence I worked from</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence type</th>
+<th>Cases</th>
+<th>What it provided</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IIS W3C logs (site and HTTP.sys error logs)</td>
+<td>A–E</td>
+<td>Every request, its status, <code>time-taken</code> and, where enabled, <code>sc-bytes</code>. The payload is in the URL, so the log records what code was injected.</td>
+</tr>
+<tr>
+<td>ASP.NET compile cache (<code>.compiled</code> files and <code>App_Web_*.dll</code>)</td>
+<td>A–D, partial in E</td>
+<td>Proof that a payload compiled, its exact source in plain text, and its compile time</td>
+</tr>
+<tr>
+<td>Static analysis of payload DLLs</td>
+<td>A, B, D</td>
+<td>Disassembled IL of each static constructor, checked against the URL that produced it. No DLL was loaded or run.</td>
+</tr>
+<tr>
+<td>EDR process and file telemetry</td>
+<td>A, B and E; C (supplied by the system owner)</td>
+<td><code>w3wp.exe</code> child processes, <code>vbc.exe</code> compile chains, file writes</td>
+</tr>
+<tr>
+<td>System owner's investigation notes and disk snapshot</td>
+<td>C</td>
+<td>The owner's own timeline, used to check my reading of the logs</td>
+</tr>
+<tr>
+<td>Read-only triage sweep output</td>
+<td>E</td>
+<td>Cache and log findings across three hosts and four IIS sites</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="s2-2">How I anonymized it</h3><ul>
+<li>The five environments are Cases A to E. Server names, internal addresses, account names, application names and the names of load balancers are removed or replaced with placeholders such as Host E1.</li>
+<li>Times inside a case are relative (T+0, T+42m). Dates are given relative to the patch release (patch day +1). Exact timestamps are not published.</li>
+<li>Sector, organization size, geography and the security products in use are not given for any case.</li>
+<li>Attacker infrastructure, user agents, payload markers and file hashes are published in full in Appendix C. They identify the attacker, not the environment.</li>
+<li>No personal data, credentials or secret values from any environment appear anywhere in this paper. Where a payload exposed secrets, I describe the type and size of what left, never the values.</li>
+</ul><h3 id="s2-3">What this paper does not include</h3><p>It explains the root cause, the artifacts and the detection logic in enough depth to find and scope an intrusion. It does not include a working exploit request, a ViewState gadget payload, or the exact cache-placement steps for IIS2Bleed.</p><h3 id="s2-4">Confidence language</h3><ul>
+<li><strong>Confirmed:</strong> supported by two independent evidence types, for example a log line and its matching compiled artifact.</li>
+<li><strong>Likely:</strong> supported by one evidence type with no contradicting evidence.</li>
+<li><strong>Possible:</strong> consistent with the evidence but not shown by it.</li>
+</ul></section><section id="s3" class="sec"><h2><span class="n">3</span><span class="t">How this paper differs from published research</span></h2><p>The 13 analyses I reviewed explain the root causes well, but none combines confirmed production incidents with artifact-level forensics and a scoping method for stolen keys. Most are either root-cause write-ups with no field data, or telemetry roll-ups with no per-host reconstruction. None documents IIS2Bleed in the wild, and neither could I.</p><h3 id="s3-1">Where this paper goes further</h3><ul>
+<li><strong>Per-host reconstruction of real intrusions</strong>, from first probe to key theft, with every successful request tied to its compiled artifact (sections 8 and 9).</li>
+<li><strong>A deterministic way to tell executed requests from failed ones</strong>, replacing the status-code and response-time rules of thumb that several sources rely on and Huntress and Field Effect already warn are unreliable (section 11).</li>
+<li><strong>Response-size forensics</strong> that recover the length, and often the meaning, of data a payload sent back, without packet capture (section 10).</li>
+<li><strong>A machineKey scoping model</strong> that separates autogenerated from explicit keys, maps which exploit can steal which, and turns that into a rotation plan (section 10).</li>
+<li><strong>Artifact locations that sweeps miss</strong>: the .NET 3.5 admin-page copy, relocated compile caches, user-profile caches and orphaned payload DLLs (section 11).</li>
+<li><strong>Detection for in-process payloads</strong>, which produce no child process, plus rules for both CVEs in six query languages, all syntax-checked (Appendix A).</li>
+<li><strong>Cross-environment tool tracking</strong>, showing the same scanners and tools across separate environments (section 7).</li>
+</ul></section><section id="s4" class="sec"><h2><span class="n">4</span><span class="t">Background: the three IIS components both exploits abuse</span></h2><p>Both vulnerabilities end at the same place: code running inside <code>w3wp.exe</code> with the app pool's identity, or a machineKey that lets an attacker get there again. Three components explain how.</p><h3 id="s4-1">ASP.NET runtime compilation</h3><p>Classic ASP.NET (System.Web on .NET Framework) compiles a Web Forms page the first time it is requested. The steps, each of which leaves evidence:</p><ol>
+<li>The page parser turns the <code>.aspx</code> into generated source in the page's declared language, C# or VB.NET. A page with no <code>Language</code> attribute defaults to VB.NET.</li>
+<li>To keep compiler errors pointing at the right line, the generator inserts <code>#ExternalSource("&lt;physical path&gt;", &lt;line&gt;)</code> directives that carry the page's file path into the generated code.</li>
+<li><code>w3wp.exe</code> writes the generated <code>App_Web_*.N.vb</code> files to <code>Temporary ASP.NET Files</code> and starts <code>vbc.exe</code> (or <code>csc.exe</code>). A batch compile of the folder is tried first; if it fails, ASP.NET compiles the single page. That is why one exploit request often produces two <code>vbc.exe</code> runs about a second apart.</li>
+<li>The result is <code>App_Web_&lt;page&gt;.&lt;hash&gt;.&lt;random&gt;.dll</code>, plus a small XML file, <code>&lt;page&gt;.&lt;hash&gt;.compiled</code>, that records the page's <code>virtualPath</code>, the assembly name and the type name. Both stay on disk after the request ends.</li>
+</ol><p>The cache root is <code>%windir%\Microsoft.NET\Framework[64]\&lt;version&gt;\Temporary ASP.NET Files\root\&lt;app hash&gt;\&lt;path hash&gt;\</code>, unless <code>&lt;compilation tempDirectory&gt;</code> moves it. Each IIS site and physical path gets its own pair of hash folders.</p><h3 id="s4-2">The machineKey</h3><p>ASP.NET signs and optionally encrypts ViewState, Forms Authentication tickets and other round-tripped data with a <code>validationKey</code> and a <code>decryptionKey</code>. They come from one of two places:</p><figure class="tbl w2" id="t3"><figcaption><span class="xn">Table 3</span><span class="xc">The machineKey</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Key type</th>
+<th>Where it lives</th>
+<th>Scope</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Explicit</td>
+<td><code>&lt;machineKey&gt;</code> in the site's <code>web.config</code>, the machine-level <code>web.config</code>, or a split file such as <code>machineKey.config</code></td>
+<td>Every app and server that shares the file</td>
+<td>Web farms, apps behind load balancers, vendor products</td>
+</tr>
+<tr>
+<td>Autogenerated (<code>AutoGenerate,IsolateApps</code>, the default)</td>
+<td>Per-identity key material in the registry under <code>HKLM\SOFTWARE\Microsoft\ASP.NET\4.0.30319.0\AutoGenKeys\&lt;SID&gt;</code>, combined with a hash of the app path</td>
+<td>One identity on one server; <code>IsolateApps</code> derives a different key per application</td>
+<td>Single servers with no explicit configuration</td>
+</tr>
+</tbody>
+</table></div></figure><p>Anyone holding the keys for an app can produce ViewState that the server accepts as genuine. ViewState is deserialized on postback, so forged ViewState becomes code execution on a fully patched server. The same keys can forge Forms Authentication tickets for any user.</p><h3 id="s4-3">HTTP.sys and range requests</h3><p>HTTP.sys is the kernel-mode driver that parses HTTP for IIS before <code>w3wp.exe</code> sees the request. For small static files, IIS hands HTTP.sys buffers from a file-cache heap inside <code>w3wp.exe</code>, and HTTP.sys builds the response, including multi-range (<code>multipart/byteranges</code>) responses. HTTP/2 is on by default for HTTPS sites on IIS 10, and HTTP/3 can be enabled.</p><p>NTFS 8.3 short names (for example <code>WEB~1.CON</code> for <code>web.config</code>) are still created by default on many volumes. Request filtering blocks <code>web.config</code> by its long name; the short name is a different string.</p></section><section id="s5" class="sec"><h2><span class="n">5</span><span class="t">NemesIIS (CVE-2026-142748): root cause</span></h2><p>NemesIIS turns one unauthenticated GET into VB.NET source that ASP.NET compiles and runs, by chaining four path-handling and code-generation weaknesses. It is a logic flaw; no memory is corrupted. Microsoft rates it CVSS 3.1 9.8, CWE-94. Adam Kues of Searchlight Cyber reported it with OpenAI on December 2, 2026, and Microsoft fixed it in the December 8 .NET Framework updates.</p><h3 id="s5-1">The four stages</h3><aside class="mg"><span class="mg-s"><a href="https://www.picussecurity.com/resource/blog/cve-2026-142748-nemesiis-asp-net-unauthenticated-rce-explained">Picus</a></span></aside><p>Published descriptions disagree on whether this is three flaws or four. <a href="https://www.picussecurity.com/resource/blog/cve-2026-142748-nemesiis-asp-net-unauthenticated-rce-explained">Picus</a> says three but walks through four; I follow the four-stage version because each stage leaves a different trace.</p><figure class="tbl w2" id="t4"><figcaption><span class="xn">Table 4</span><span class="xc">The four stages</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Component</th>
+<th>Weakness</th>
+<th>Trace it leaves</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Traversal past the path check</td>
+<td>System.IO legacy path normalization; <code>IsSuspiciousPhysicalPath</code></td>
+<td>Legacy normalization treats a run of three or more dots as a parent reference. For physical paths over 259 characters the suspicious-path check falls back to a weaker routine that looks for <code>\..</code> but not <code>\...\</code>.</td>
+<td><code>/.../</code> segments repeated 7 to 8 times; padded paths of 250 to 300 characters</td>
+</tr>
+<tr>
+<td>2. Query text moved into the path</td>
+<td>Cookieless-session ISAPI filter (<code>aspnet_filter.dll</code>), installed with ASP.NET 4 whether or not the app uses cookieless sessions</td>
+<td>When the filter strips a session token such as <code>/(X(A))/</code> and a <code>?</code> follows a <code>..</code> segment, it rewinds the output but not the saved query-start pointer, so query text, including backslash traversal and a colon, lands in the path.</td>
+<td><code>(X(</code> or <code>(S(</code> tokens; <code>..?</code> followed by <code>\..\..</code> in what looks like a query</td>
+</tr>
+<tr>
+<td>3. Colon check on the wrong field</td>
+<td>ASP.NET request validation</td>
+<td>The colon check runs on the normalized <code>Request.Path</code>, while <code>Request.FilePath</code> still holds the colon. This also lifts the 260-character URL limit off the traversal.</td>
+<td>A leading <code>/:</code> in the logged path</td>
+</tr>
+<tr>
+<td>4. Code injection at compile time</td>
+<td>VB.NET code generator</td>
+<td>The file path is written into an <code>#ExternalSource("…")</code> pragma without escaping. VB.NET accepts curly (U+201C, U+201D) and fullwidth (U+FF02) quotes as string terminators and U+2028 as a line break, so a crafted path closes the string and starts new statements.</td>
+<td>Encoded quotes and <code>%E2%80%A8</code> in the URL; VB keywords such as <code>Shared Sub New</code>, <code>#If P=0</code>, <code>#Const P=1</code>, <code>Sub R(__ctrl)</code></td>
+</tr>
+</tbody>
+</table></div></figure><p>The target is the Web Site Administration Tool page that ships under <code>C:\Windows\WinSxS\&lt;arch&gt;_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_&lt;version&gt;\default.aspx</code>. It has no <code>Language</code> attribute, so it compiles as VB.NET, and it exists on any server with ASP.NET 4 installed. The injected code sits in a <code>Shared Sub New</code> (a static constructor), which runs when the page type is first loaded, before ASP.NET raises the error that ends the request. <code>#If P=0</code> and <code>#Const P=1</code> switch off the original page code so the generated file still compiles.</p><h3 id="s5-2">Preconditions</h3><ul>
+<li><strong>Legacy path handling</strong> must be on for the application. It is on by default when <code>httpRuntime targetFramework</code> is unset or set below 4.6.2.</li>
+<li>The target page must be on the same volume as <code>%SystemRoot%</code>, which is normally C:.</li>
+<li>The attacker must know or guess the WinSxS folder name, which includes a build number. In every case I worked, tools brute-forced it, trying up to about 20 versions and producing bursts of 404s before a hit.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">VulnCheck</a></span></aside>Without the cookieless trick, the attacker also needs an existing VB page near the web root and the directory depth. <a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">VulnCheck</a> gives defaults of 2 for a standard site and 4 for WSUS. The cookieless variant removes both requirements.</li>
+</ul><h3 id="s5-3">What I observed that the root-cause write-ups do not mention</h3><ul>
+<li><strong>The payload runs in the root application of the targeted site, not in the admin tool.</strong> <code>AppDomainAppPath</code>, connection strings and <code>MachineKeySection</code> therefore return the real site's values. In Case E I first assumed stolen keys belonged to the admin tool; the URL structure showed they were the live site's.</li>
+<li><strong>The .NET 3.5 copy of the admin page is a target too.</strong> On Windows Server 2016 (Case D) two payloads compiled from <code>x86_netfx-aspnet_webadmin_…_10.0.14393.0</code> and its amd64 sibling, which compile under the <code>v2.0.50727</code> framework folder. Sweeps that only scan <code>v4.0.30319</code> miss them.</li>
+<li><strong>Variant encodings were in use by patch day +2</strong>: a padded prefix (<code>/:AA”,1)</code>), fullwidth <code>（ ） ＂ ＋</code> to slip past WAF rules written for ASCII, and payloads that build <code>/</code> and <code>\</code> at run time with <code>ChrW(47)</code> and <code>ChrW(92)</code> or <code>"/".Substring(0,0)</code> to keep literal slashes out of the URL.</li>
+<li><aside class="mg"><span class="mg-k">Assessed, likely</span><span class="mg-s"><a href="https://learn.microsoft.com/lifecycle/products/windows-server-2012-r2">Microsoft Lifecycle</a>, <a href="https://learn.microsoft.com/en-us/dotnet/framework/release-notes/2026/12-08-december-cumulative-update">.NET Framework release notes</a></span></aside><strong>Server 2012 R2-era paths resolve.</strong> In Case E the folder that worked was <code>4.0.9696.16561</code>, which I assess (likely) as a Server 2012 R2 build. As of December 11, 2026, Microsoft has published no NemesIIS update for that OS: its Extended Security Updates ended on October 13, 2026 (<a href="https://learn.microsoft.com/lifecycle/products/windows-server-2012-r2">Microsoft Lifecycle</a>), and the December 8 update list starts at Windows Server 2016 (<a href="https://learn.microsoft.com/en-us/dotnet/framework/release-notes/2026/12-08-december-cumulative-update">.NET Framework release notes</a>).</li>
+</ul><h3 id="s5-4">Fix and verification</h3><aside class="mg"><span class="mg-s"><a href="https://www.picussecurity.com/resource/blog/cve-2026-142748-nemesiis-asp-net-unauthenticated-rce-explained">Picus</a></span></aside><p>The fix escapes the path in the generated pragma and tightens the path checks. Install the component package for your framework branch and restart; <a href="https://www.picussecurity.com/resource/blog/cve-2026-142748-nemesiis-asp-net-unauthenticated-rce-explained">Picus</a> notes the offering KB itself may not show as installed.</p><figure class="tbl" id="t5"><figcaption><span class="xn">Table 5</span><span class="xc">Fix and verification</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>.NET Framework branch</th>
+<th>Fixed build (minimum)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4.8.1</td>
+<td>4.8.9366.0 (4.8.10011.0 on Windows 11 26H2)</td>
+</tr>
+<tr>
+<td>4.8</td>
+<td>4.8.4813.0</td>
+</tr>
+<tr>
+<td>4.6.2 to 4.7.2</td>
+<td>4.7.4152.0</td>
+</tr>
+<tr>
+<td>3.5</td>
+<td>2.0.50727.8990 (Server 2016), .9077 (Server 2019), .9192 (Server 2022 and 2025)</td>
+</tr>
+</tbody>
+</table></div></figure><aside class="mg"><span class="mg-s"><a href="https://rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7</a>, <a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a></span></aside><p>Sources: <a href="https://rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7</a>, <a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a>. Confirm against MSRC before using these in automated checks.</p><p>Three checks belong in any patch verification, because a server can report the KB as installed and still be exploitable:</p><ol>
+<li><strong>The build loaded in each running <code>w3wp.exe</code></strong>, not just the file on disk. A worker started before the update keeps the vulnerable <code>System.Web.dll</code> until it recycles.</li>
+<li><strong>A pending restart.</strong> Microsoft's guidance is that the update requires one.</li>
+<li><strong>Compatibility switches that undo parts of the fix</strong>: <code>Switch.System.CodeDom.Compiler.DoNotSanitizeCodeDomPragmaFileName</code>, <code>Switch.System.Web.UseLegacySuspiciousPhysicalPathCheck</code>, and the <code>aspnet:UseLegacySuspiciousPhysicalPathCheck</code> app setting. If any is set to true, the server is exposed again.</li>
+</ol><aside class="mg"><span class="mg-s"><a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">VulnCheck</a></span></aside><p>If you cannot patch yet, setting <code>Switch.System.IO.UseLegacyPathHandling</code> to <code>false</code> removes stage 1 (<a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">VulnCheck</a>); test it first, because it changes path behaviour for the whole application.</p></section><section id="s6" class="sec"><h2><span class="n">6</span><span class="t">IIS2Bleed (CVE-2026-145705): root cause and the machineKey chain</span></h2><p>IIS2Bleed is an out-of-bounds read in HTTP.sys that lets an unauthenticated HTTP/2 or HTTP/3 client read worker-process memory past the end of a cached file, including a <code>web.config</code> that holds an explicit machineKey. I looked for it in all five cases and did not find it; everything in this section comes from published research and my own analysis of how it interacts with NemesIIS.</p><h3 id="s6-1">Root cause</h3><aside class="mg"><span class="mg-s"><a href="https://bleepingcomputer.com/news/security/windows-iis2bleed-flaw-lets-hackers-steal-aspnet-keys-gain-rce">BleepingComputer</a>, <a href="https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/12/CSA_research_note_nemesiis_iis2bleed_aspnet_rce_20261209-csa-styled.pdf">CSA</a></span></aside><p>When a request asks for several byte ranges and one of them cannot be satisfied, HTTP.sys drops that range but keeps the original range count. The multipart response builder then emits one more part than it has valid ranges for, reading past the end of the file buffer. HTTP/1.1 adjusts the ranges in the correct order and is not affected (<a href="https://bleepingcomputer.com/news/security/windows-iis2bleed-flaw-lets-hackers-steal-aspnet-keys-gain-rce">BleepingComputer</a>, <a href="https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/12/CSA_research_note_nemesiis_iis2bleed_aspnet_rce_20261209-csa-styled.pdf">CSA</a>).</p><aside class="mg"><span class="mg-s"><a href="https://securityaffairs.com/205069/hacking/iis2bleed-how-an-http-2-crash-in-windows-became-remote-code-execution-on-iis.html">Security Affairs</a></span></aside><p>For small static files, IIS passes HTTP.sys a buffer from a file-cache heap inside <code>w3wp.exe</code>, so the extra bytes are whatever IIS cached next to the file (<a href="https://securityaffairs.com/205069/hacking/iis2bleed-how-an-http-2-crash-in-windows-became-remote-code-execution-on-iis.html">Security Affairs</a>). Depending on how much is read, the request either returns memory or crashes the server with a bugcheck.</p><h3 id="s6-2">From memory leak to code execution</h3><p>The researchers (Pietro Foroni and Daniele Farronato of HWG Sababa, Alessio Dalla Piazza of Equixly) turned the leak into code execution in four steps:</p><ol>
+<li><strong>Stage the target.</strong> Request <code>web.config</code> by its 8.3 short name. Request filtering does not block the short name, IIS answers 404, and the file's contents end up in the file cache.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection">Elastic</a></span></aside><strong>Read past a public file</strong> cached next to it, with a multi-range request whose first open-ended range is unsatisfiable and larger than the second (<code>bytes=X-,Y-</code>). The response is HTTP 206 with Win32 status 998 (<code>ERROR_NOACCESS</code>) (<a href="https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection">Elastic</a>).</li>
+<li><strong>Extract the explicit <code>&lt;machineKey&gt;</code></strong> from the leaked bytes.</li>
+<li><strong>Forge ViewState</strong> signed with that key. ASP.NET deserializes it and runs the attacker's code as the app pool identity.</li>
+</ol><p>In the researchers' lab, DNN 10.4.1 gave up its machineKey in 36 requests (about 0.3 seconds) and code execution in 39 (about 1 second). A plain ASP.NET site gave up its whole <code>web.config</code>, including a SQL password, in 45 requests. The same read can return authenticated files, <code>.aspx</code> source and other users' dynamic content within the same app pool.</p><h3 id="s6-3">Conditions</h3><figure class="tbl" id="t6"><figcaption><span class="xn">Table 6</span><span class="xc">Conditions</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Needed for</th>
+<th>Condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Any leak</td>
+<td>HTTP/2 (default for HTTPS on IIS 10) or HTTP/3 reaches HTTP.sys directly. A proxy or CDN that speaks HTTP/1.1 to the origin avoids the vulnerable code (<a href="https://radar.cloudflare.com/zero-wire/iis2bleed-http-sys-over-read">Cloudflare Radar</a>).</td>
+</tr>
+<tr>
+<td>Reading <code>web.config</code></td>
+<td>The file has an 8.3 short name, and the site does not set <code>runAllManagedModulesForAllRequests</code> to true</td>
+</tr>
+<tr>
+<td>Code execution</td>
+<td>An <strong>explicit</strong> machineKey in <code>web.config</code> or a split file. Autogenerated keys live in the registry, outside the leak's reach.</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="s6-4">Affected releases and fixes</h3><aside class="mg"><span class="mg-s"><a href="https://radar.cloudflare.com/zero-wire/iis2bleed-http-sys-over-read">Cloudflare Radar</a></span></aside><p>Microsoft lists Windows Server 2019, 2022 and 2025, Windows 10 1809, 21H2 and 22H2, and Windows 11 24H2 through 26H2. Server 2016 is not listed, although the researchers say every HTTP.sys build they tested was vulnerable. The fix is the December 8 Windows cumulative update: KB5134635 for Server 2025, KB5133464 for Server 2022 and KB5134640 for Server 2019 (<a href="https://radar.cloudflare.com/zero-wire/iis2bleed-http-sys-over-read">Cloudflare Radar</a>). The .NET Framework update for NemesIIS does not fix it.</p><p>Microsoft rates it CVSS 7.5, information disclosure, exploitation less likely. The researchers score their full chain 9.8. Both are right about different things: 7.5 describes the read; 9.8 describes what the read gives you on a server with an explicit key.</p><h3 id="s6-5">Exploitation status and conflicting reports</h3><ul>
+<li>Microsoft and CISA KEV listed it as not exploited as of December 9.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://radar.cloudflare.com/zero-wire/iis2bleed-http-sys-over-read">Cloudflare Radar</a>, <a href="https://socprime.com/blog/cve-2026-145705-iis2bleed-vulnerability-enables-information-disclosure-and-remote-code-execution-on-microsoft-iis-servers/">SOC Prime</a>, <a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a></span></aside>The researchers withheld their exploit (<a href="https://radar.cloudflare.com/zero-wire/iis2bleed-http-sys-over-read">Cloudflare Radar</a>, <a href="https://socprime.com/blog/cve-2026-145705-iis2bleed-vulnerability-enables-information-disclosure-and-remote-code-execution-on-microsoft-iis-servers/">SOC Prime</a>). <a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a>, however, reports a public leak PoC hours after the fix and a sharp rise in <code>WEB~1.CON</code> requests followed by 206 responses. Wiz notes that a 206 alone does not prove a leak.</li>
+<li>Microsoft closed the researchers' November 21 report as a duplicate; at least six researchers reported the bug before the fix.</li>
+</ul><h3 id="s6-6">What a clean IIS2Bleed result does and does not mean</h3><ul>
+<li><strong>I checked every case and found no trace.</strong> I reviewed the IIS logs in all five cases for 8.3 short-name requests answered with 404 and followed by 206 responses, and found none. The limit is in the logging, not the review: default IIS logging omits the <code>Range</code> header, and the logs from at least one environment lacked <code>sc-bytes</code>. A clean result from logs like these lowers the likelihood of IIS2Bleed but does not rule it out.</li>
+<li><strong>In Case C it could not have produced the theft I saw.</strong> That server used autogenerated keys, which IIS2Bleed cannot reach. NemesIIS reached them through the registry.</li>
+<li><strong>Two of the environments sat behind load balancers.</strong> Whether HTTP/2 reached HTTP.sys depends on the back-end protocol, which I did not establish. Check it before ruling IIS2Bleed out.</li>
+<li><strong>The two CVEs reinforce each other.</strong> A NemesIIS operator who reads <code>web.config</code> gets the same explicit key IIS2Bleed would leak, plus the autogenerated keys it cannot. Patching NemesIIS while leaving HTTP/2 exposed and an explicit key unrotated leaves a second route to the same outcome.</li>
+</ul><h3 id="s6-7">Mitigation if you cannot patch</h3><ul>
+<li><strong>Complete:</strong> set <code>EnableHttp2Tls</code>, <code>EnableHttp2Cleartext</code> and <code>EnableHttp3</code> to 0 under <code>HKLM\SYSTEM\CurrentControlSet\Services\HTTP\Parameters</code> and reboot. This stops both the leak and the crash, machine-wide, and breaks gRPC and other HTTP/2 features.</li>
+<li><strong>Partial:</strong> deny <code>~</code> in request filtering or strip 8.3 names. This closes the <code>web.config</code> route only; the read and the crash remain.</li>
+<li><strong>After patching:</strong> rotate every explicit machineKey and connection-string password on servers that served HTTP/2 or HTTP/3 while unpatched. The patch does not invalidate a key that has already leaked.</li>
+</ul></section><section id="s7" class="sec"><h2><span class="n">7</span><span class="t">Exploitation in the wild: tooling, markers and operator clusters</span></h2><p>At least 14 distinct tools reached the five environments, and three of them hit more than one. Most were mass scanners confirming code execution; two clusters went straight for credentials and machineKeys. Each tool leaves a fingerprint in the URL, because with NemesIIS the payload is the URL.</p><h3 id="s7-1">Tools I observed</h3><figure class="tbl w2" id="t7"><figcaption><span class="xn">Table 7</span><span class="xc">Tools I observed</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Tool fingerprint (user agent, marker or payload style)</th>
+<th>Cases</th>
+<th>What it did</th>
+<th>Outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bare <code>Mozilla/5.0</code>; runs <code>hostname</code> through <code>WScript.Shell</code>, returns it in an <code>X-Cmd</code> header</td>
+<td>C, D</td>
+<td>One identical request to each environment, 52 seconds apart</td>
+<td>404 on both: wrong WinSxS version</td>
+</tr>
+<tr>
+<td>Firefox 137 on Windows; <code>whoami</code>, an <code>echo RCE:</code> label and <code>set /a</code> arithmetic</td>
+<td>A, D</td>
+<td>Same three target folders in both environments</td>
+<td>Compiled on Case A (x86 and amd64); 404 on Case D</td>
+</tr>
+<tr>
+<td><code>nemesiis-cve-2026-142748-weaponized</code></td>
+<td>C</td>
+<td><code>X-Marker: hackedhacked</code> check, then 18 recon commands in 63 seconds, each answering <code>X-Marker: pwned</code></td>
+<td>Executed; credential sweep returned 154 KB</td>
+</tr>
+<tr>
+<td>Chrome 131 on Windows; <code>X: hk,&lt;host&gt;,&lt;OS version&gt;</code> fingerprint header</td>
+<td>C</td>
+<td>Found a working WinSxS version on its own, then 4 requests that read the machineKey configuration and autogenerated key material</td>
+<td>Executed; keys stolen</td>
+</tr>
+<tr>
+<td><code>X-NT</code> scanner; echoes <code>NEMESIIS-RCE:</code> + scanner tag + hostname</td>
+<td>D</td>
+<td>Walked five target folders over two days, including the .NET 3.5 admin-page copy</td>
+<td>Executed 5 times; in-process only</td>
+</tr>
+<tr>
+<td>Chrome 120; one POST every 3 to 4 minutes, walking folder versions; <code>X-Instance-Id</code> header</td>
+<td>D</td>
+<td>Ran <code>hostname</code> through <code>WScript.Shell</code></td>
+<td>Executed once; the only process the attacker started on Case D</td>
+</tr>
+<tr>
+<td>No user agent; POST loader <code>WScript.Shell.Run(Request("c"),0,False)</code></td>
+<td>D</td>
+<td>24 requests in 27 seconds; the command would arrive in the POST body, which IIS does not log</td>
+<td>Never compiled (confirmed from the DLLs)</td>
+</tr>
+<tr>
+<td><code>nemesiis-cve-2026-142748-scanner</code>; hostname built from split strings</td>
+<td>D</td>
+<td>Single probe</td>
+<td>404</td>
+</tr>
+<tr>
+<td><code>NemesIIS-Scan/1.0</code> (self-identifying); header-marker probe</td>
+<td>B</td>
+<td>Single probe</td>
+<td>Executed; in-process only</td>
+</tr>
+<tr>
+<td>Chrome 158 on Linux; hostname-disclosure probe</td>
+<td>B</td>
+<td>Single probe</td>
+<td>Executed; in-process only. An ordinary current Chrome string, so weak as an indicator.</td>
+</tr>
+<tr>
+<td><code>X-Marker: hackedhacked</code> and <code>PWNED-</code> + <code>whoami</code> output</td>
+<td>C, E (random values in D)</td>
+<td>Execution checks by several tools; <code>hackedhacked</code> is the value in Searchlight's demonstration</td>
+<td>Mixed</td>
+</tr>
+<tr>
+<td>Command shell: command in parameter <code>c</code>, output in an <code>X</code> response header</td>
+<td>E</td>
+<td>Interactive commands over several hours</td>
+<td>Executed; commands not logged (POST bodies)</td>
+</tr>
+<tr>
+<td><code>cmd /c whoami &gt; C:\Windows\Temp\nms&lt;6 digits&gt;.txt</code>, then a GET to read the file back</td>
+<td>E</td>
+<td>Output-to-file and read-back</td>
+<td>Executed</td>
+</tr>
+<tr>
+<td>Configuration reader: app path, <code>web.config</code> path, connection-string count, then <code>ConnectionStrings(0)</code></td>
+<td>E</td>
+<td>Pulled a connection string's name, value and provider</td>
+<td>Executed; full <code>web.config</code> dump attempts returned 500</td>
+</tr>
+<tr>
+<td>Multi-request key stealer that keeps objects in <code>HttpRuntime.Cache</code> between requests</td>
+<td>E</td>
+<td>Read validation and decryption keys and algorithms, then a test encoding to prove the keys worked</td>
+<td>Executed on two hosts</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="s7-2">Cross-environment findings</h3><ul>
+<li><aside class="mg"><span class="mg-s"><a href="https://www.govinfosecurity.com/ai-assisted-discovery-exposes-critical-microsoft-iis-flaw-a-33660">GovInfoSecurity</a></span></aside><strong>One scanner reached two environments 52 seconds apart.</strong> The bare-<code>Mozilla/5.0</code> <code>X-Cmd</code> probe reached Case D and then Case C with byte-identical payloads. That is internet-wide spraying, consistent with watchTowr's description of attacks from Tor exits, VPNs and VPS addresses (<a href="https://www.govinfosecurity.com/ai-assisted-discovery-exposes-critical-microsoft-iis-flaw-a-33660">GovInfoSecurity</a>).</li>
+<li><strong>One tool used the same target list in two environments.</strong> The Firefox 137 tool tried the same three WinSxS folders on Cases A and D. Version lists are a usable clustering feature when IPs rotate.</li>
+<li><strong>Each request compiles a fresh page, so state is not free.</strong> The Case E key stealer used <code>HttpRuntime.Cache</code> to carry objects from one request's static constructor to the next. That is a sign of purpose-built tooling, not a PoC with a different command.</li>
+<li><aside class="mg"><span class="mg-k">Assessed, likely</span></aside><strong>Hands-on operators reviewed results before acting.</strong> In Case C the weaponized recon ran at T+14m. The key stealer, a different tool with a different user agent and its own version search, arrived at T+58m and went straight for the keys. I assess (likely) one operator reviewing recon output, then switching tools.</li>
+</ul><h3 id="s7-3">How this fits the wider picture</h3><aside class="mg"><span class="mg-s"><a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a></span></aside><p>The tooling I saw matches the five categories <a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a> describes: vulnerability checks, machineKey theft, implants, coin mining and cloud pivots. I saw the first two. Other responders reported the rest at scale:</p><ul>
+<li><aside class="mg"><span class="mg-s"><a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a></span></aside><a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a> counted 3,247 affected servers across 2,945 organizations by late December 10, an 8 KB in-memory key stealer (<code>m15.dll</code>) against 29 RD Gateway and RD Web hosts, cryptominers, GodPotato and NukeRAT.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://sophos.com/en-us/blog/nemesiis-exploitation-targets-asp-net-machine-keys">Sophos</a></span></aside><a href="https://sophos.com/en-us/blog/nemesiis-exploitation-targets-asp-net-machine-keys">Sophos</a> linked Weaxor ransomware on 22 servers to NemesIIS access and catalogued the <code>NEMESIIS</code> marker families.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7</a></span></aside><a href="https://rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7</a> saw Cobalt Strike 4.4 beacons injected into <code>svchost.exe -k wksvc</code> and <code>werfault.exe</code>.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748">Field Effect</a></span></aside><a href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748">Field Effect</a> documented web shells, TDGate, DLL side-loading and Mallox ransomware reported by others.</li>
+</ul><p>No source, including this one, attributes the activity to a named actor.</p></section><section id="s8" class="sec"><h2><span class="n">8</span><span class="t">Case studies</span></h2><p>The five cases run from a two-request scanner hit to a hands-on intrusion that ended with stolen keys, and each one taught a different forensic lesson. Times inside a case are relative to the first exploit request.</p><h3 id="s8-1">Case A: a command probe that compiled, and a question it could not answer</h3><p><strong>Environment:</strong> one IIS server with EDR. <strong>Outcome:</strong> two payloads compiled; command execution likely but not confirmed.</p><p>The Firefox 137 tool from <code>38.75.137.171</code> sent its <code>whoami</code> / <code>echo RCE:</code> / <code>set /a</code> probe to three WinSxS folders. Two landed, one for x86 and one for amd64, and each left a <code>.compiled</code> file and a payload DLL. Static IL analysis showed each DLL's static constructor calls <code>WScript.Shell</code> to run <code>cmd /c whoami</code>, which would start <code>cmd.exe</code> and <code>whoami.exe</code>.</p><p>Both requests returned HTTP 500 after 30 to 38 seconds, although the payload writes its output and ends the response. A compiled payload proves the code was built and loaded; it does not prove the shell started. Two pieces of evidence settle it: EDR process events showing <code>w3wp.exe</code> → <code>cmd.exe</code> → <code>whoami.exe</code>, and <code>sc-bytes</code> on the two log lines, which would show whether output came back.</p><p><strong>Lesson:</strong> separate "compiled" from "executed" from "output returned" in every finding. They are three different claims with three different evidence sources.</p><h3 id="s8-2">Case B: two scanner hits with no child process</h3><p><strong>Environment:</strong> one IIS server with EDR. <strong>Outcome:</strong> two in-process payloads; hostname disclosed; nothing started.</p><p>Two tools succeeded: <code>NemesIIS-Scan/1.0</code> from <code>27.130.115.161</code> with a header-marker probe, and a Chrome 158 Linux user agent from <code>165.154.254.133</code> with a hostname-disclosure probe. Each returned 200 in about 2 seconds. Neither payload referenced a process API.</p><p>The EDR record shows the compile chain exactly as section 4 describes it. <code>w3wp.exe</code> wrote five generated <code>App_Web_*.N.vb</code> files and started <code>vbc.exe</code> for a batch compile that produced no DLL. A second <code>vbc.exe</code> then compiled <code>default.aspx</code> alone into <code>App_Web_default.aspx.fdc16e80.&lt;random&gt;.dll</code>. The <code>.compiled</code> file appeared one second later and the temporary <code>.vb</code> files were deleted. The EDR behavioural alert fired within a second of the IIS log line.</p><aside class="mg"><span class="mg-k">Assessed, likely</span></aside><p>The cache folder pair under <code>Temporary ASP.NET Files\root\</code> was the same in Cases A and B. Both exploits landed in the root application of the Default Web Site at <code>C:\inetpub\wwwroot</code>, and I assess (likely) that the folder names derive from the site and its physical path. On other sites, expect a different pair.</p><p><strong>Lesson:</strong> a hostname probe is still exploitation. The server was reachable and vulnerable, and it was on at least two scanners' lists.</p><h3 id="s8-3">Case C: recon, credential collection and machineKey theft on a public-facing portal</h3><p><strong>Environment:</strong> a public-facing ASP.NET application behind an application delivery controller (ADC), app pool running as a group managed service account (gMSA). <strong>Outcome:</strong> confirmed hands-on intrusion; autogenerated machineKey stolen.</p><p>Of 27 exploit requests, 24 returned 200 and the cache held exactly 24 compiled payloads, one per request. The 3 that returned 404 compiled nothing. Every request came from the ADC's address, and the IIS logs recorded no client-IP header, so real sources had to come from the ADC.</p><figure class="tbl w2" id="t8"><figcaption><span class="xn">Table 8</span><span class="xc">Case C: recon, credential collection and machineKey theft on a public-facing portal</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Time</th>
+<th>Tool</th>
+<th>Activity</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T+0</td>
+<td>Bare <code>Mozilla/5.0</code></td>
+<td><code>hostname</code> via <code>WScript.Shell</code> into <code>X-Cmd</code>, wrong WinSxS version</td>
+<td>404, nothing ran</td>
+</tr>
+<tr>
+<td>T+14m</td>
+<td><code>nemesiis-cve-2026-142748-weaponized</code></td>
+<td><code>X-Marker: hackedhacked</code> execution check</td>
+<td>Executed</td>
+</tr>
+<tr>
+<td>T+14m to T+15m</td>
+<td>same</td>
+<td>18 commands in 63 seconds (17 through <code>cmd.exe</code>, 1 through <code>powershell.exe</code>)</td>
+<td>Executed; output returned in each response</td>
+</tr>
+<tr>
+<td>T+58m</td>
+<td>Chrome 131 on Windows</td>
+<td>Two version guesses, then a third that worked</td>
+<td>404, 404, then executed</td>
+</tr>
+<tr>
+<td>T+58m</td>
+<td>same</td>
+<td><code>X: hk,&lt;host&gt;,&lt;OS version&gt;</code> fingerprint, then 4 requests for the machineKey configuration and key material</td>
+<td>Executed; keys stolen</td>
+</tr>
+</tbody>
+</table></div></figure><p>The 18 commands were an automated list, not typing: <code>whoami /all</code>, <code>hostname</code>, <code>set</code>, <code>cmdkey /list</code>, directory listings of the web root, <code>C:\Users</code> and <code>C:\ProgramData</code>, registry reads of Winlogon, the account's <code>HKCU\Environment</code> and the W3SVC service key, <code>appcmd list apppool /text:*</code>, <code>type %APP_POOL_CONFIG%</code>, <code>schtasks /query /fo LIST /v</code>, reads of two <code>unattend.xml</code> locations, an encoded PowerShell environment dump, and a case-insensitive <code>findstr</code> for <code>password</code>, <code>secret</code> and <code>api</code> across every <code>*.config</code> and <code>*.json</code> under <code>C:\ProgramData</code>.</p><p>What the response sizes showed (method in section 10):</p><ul>
+<li>The <code>findstr</code> sweep returned 154 KB, the scheduled-task dump 244 KB and the app pool configuration 68 KB. All three must be treated as disclosed.</li>
+<li>The <code>unattend.xml</code> reads returned 268 bytes, less than the headers alone. Neither file existed or was readable.</li>
+<li>The web root listings were 514 and 767 bytes, the size of a default IIS folder. The application lived elsewhere and its layout was not exposed.</li>
+<li>The four key requests returned 348, 311, 3,369 and 306 bytes. That decoded to an autogenerated, app-isolated key configuration, default algorithms, 1,024 bytes of key material, and the app-path hash needed to derive this application's keys.</li>
+</ul><p>No payload wrote a file, and nothing after T+58m matched an exploit pattern. That rules out a web shell planted through NemesIIS. It does not rule out forged ViewState, which looks like an ordinary form post in IIS logs.</p><p>Because the keys were autogenerated, the theft reached only this server and this identity. The other nodes behind the ADC had their own keys and were not exposed by it, though they still needed the sweep and the patch. A domain account as the app pool identity widens the risk beyond the server: it can query Active Directory, request service tickets and reach whatever the account can reach, and IIS identities normally hold <code>SeImpersonatePrivilege</code>, the usual route to SYSTEM.</p><p><strong>Lessons:</strong> run app pools as low-privilege virtual accounts where you can; log the real client IP behind any proxy; and treat a credential sweep's output size as a disclosure inventory.</p><h3 id="s8-4">Case D: six probes, a loader that failed, and the .NET 3.5 target</h3><p><strong>Environment:</strong> Windows Server 2016 behind a load balancer. <strong>Outcome:</strong> six in-process or hostname-only payloads; one <code>hostname.exe</code>; loader failed.</p><p>The logs held 95 matching lines over about 27 hours from at least eight tools. Six requests executed:</p><figure class="tbl w2" id="t9"><figcaption><span class="xn">Table 9</span><span class="xc">Case D: six probes, a loader that failed, and the .NET 3.5 target</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Time</th>
+<th>Tool</th>
+<th>Target folder</th>
+<th><code>time-taken</code></th>
+<th>Payload</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>T+10h43m</td>
+<td><code>X-NT</code> scanner</td>
+<td>x86 <code>netfx4</code> 4.0.15552.17062</td>
+<td>16.4 s</td>
+<td>Echo <code>NEMESIIS-RCE:</code> + tag + hostname</td>
+</tr>
+<tr>
+<td>T+10h43m</td>
+<td>same</td>
+<td>x86 <code>netfx4</code> 4.0.14320.17035</td>
+<td>2.9 s</td>
+<td>same</td>
+</tr>
+<tr>
+<td>T+21h05m</td>
+<td>same</td>
+<td>x86 <code>netfx</code> 10.0.14393.0</td>
+<td>22.0 s</td>
+<td>same</td>
+</tr>
+<tr>
+<td>T+21h05m</td>
+<td>same</td>
+<td>amd64 <code>netfx</code> 10.0.14393.0</td>
+<td>7.5 s</td>
+<td>same</td>
+</tr>
+<tr>
+<td>T+21h59m</td>
+<td>same</td>
+<td>x86 <code>netfx</code> 10.0.14393.0</td>
+<td>1.2 s</td>
+<td>same</td>
+</tr>
+<tr>
+<td>T+25h29m</td>
+<td>Chrome 120 slow-POST tool</td>
+<td>amd64 <code>netfx4</code> 4.0.15552.17062</td>
+<td>6.4 s</td>
+<td><code>hostname</code> via <code>WScript.Shell</code>, returned in <code>X-Instance-Id</code></td>
+</tr>
+</tbody>
+</table></div></figure><p>At T+11h37m a tool with no user agent sent 24 POSTs in 27 seconds carrying a loader that runs whatever arrives in parameter <code>c</code>, hidden. The results were 16 × 404, 2 × 400 and 6 × 500. The 500s came back in 124 to 427 ms and all targeted <code>4.0.15713.0</code>, a folder that had already returned 404 six times to the <code>X-NT</code> scanner.</p><p>The cache settled it. There were exactly six payload DLLs, one per execution, and none from the loader's 27-second window. Each DLL's static constructor matched its URL instruction for instruction. Only the last referenced <code>WScript.Shell</code>; none referenced file, network, registry or reflection APIs, and none carried embedded resources. The only process the attacker started was one <code>hostname.exe</code>.</p><p><strong>Lessons:</strong> a fast 500 means the request failed before compiling, and the absence of a DLL proves it. The <code>10.0.14393.0</code> folders are the .NET 3.5 copy of the admin page and compile under <code>v2.0.50727</code>, so scan every framework folder.</p><h3 id="s8-5">Case E: several actors, and a host with no published update</h3><aside class="mg"><span class="mg-k">Assessed, likely</span></aside><p><strong>Environment:</strong> three servers, several IIS sites, one site reachable directly from the internet while the others sat behind a load balancer. The admin-page path that resolved was <code>4.0.9696.16561</code>, which I assess (likely) as a Server 2012 R2-era build. <strong>Outcome:</strong> confirmed command execution, connection-string theft and machineKey theft on two hosts; a probe on the third.</p><p>The triage sweep found 1,740 matching log lines across the three hosts. Every confirmed 200 was on the directly exposed site.</p><figure class="tbl w2" id="t10"><figcaption><span class="xn">Table 10</span><span class="xc">Case E: several actors, and a host with no published update</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Day</th>
+<th>Host</th>
+<th>Source</th>
+<th>Activity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Patch day +1</td>
+<td>E1</td>
+<td><code>130.94.20.53</code></td>
+<td>Command shell: commands in parameter <code>c</code> (POST bodies, not logged), output in an <code>X</code> response header. Three POSTs returned 200 across two sessions.</td>
+</tr>
+<tr>
+<td>Patch day +2</td>
+<td>E2</td>
+<td>(key-theft chain)</td>
+<td>Validation and decryption keys and algorithms read and returned</td>
+</tr>
+<tr>
+<td>Patch day +2</td>
+<td>E1</td>
+<td><code>162.33.179.204</code></td>
+<td><code>cmd /c whoami</code> redirected to <code>C:\Windows\Temp\nms&lt;6 digits&gt;.txt</code>, then read back</td>
+</tr>
+<tr>
+<td>Patch day +2</td>
+<td>E1</td>
+<td><code>165.154.207.121</code></td>
+<td>App path, <code>web.config</code> path, connection-string count, then <code>ConnectionStrings(0)</code> name, value and provider. Attempts to dump <code>web.config</code> returned 500.</td>
+</tr>
+<tr>
+<td>Patch day +2</td>
+<td>E1</td>
+<td><code>172.245.89.35</code></td>
+<td>machineKeys for the site's root application, plus a test encoding to prove they worked</td>
+</tr>
+<tr>
+<td>Patch day +2</td>
+<td>E1, E2</td>
+<td><code>34.146.17.83</code>, <code>34.128.98.223</code></td>
+<td><code>PWNED-</code> + <code>whoami</code> execution checks</td>
+</tr>
+<tr>
+<td>Patch day +3</td>
+<td>E3</td>
+<td>(probe)</td>
+<td>Wrote the server name into the response body after <code>NEMESIIS-RCE:</code>, with a custom <code>XN</code> header</td>
+</tr>
+</tbody>
+</table></div></figure><p>The compile caches held only one <code>.compiled</code> file across four framework folders. Either the payloads compiled somewhere the sweep did not look, such as the app pool identity's own <code>Temporary ASP.NET Files</code>, or someone cleared the cache. The logs and memory were what remained, which is why I capture memory before any recycle: compiled payload assemblies stay loaded in <code>w3wp.exe</code> until it restarts.</p><aside class="mg"><span class="mg-k">Assessed</span></aside><p><strong>Lessons:</strong> the directly exposed site took every successful hit, so map which sites bypass the WAF. A host I assess as likely Server 2012 R2, an OS with no published NemesIIS update, was exploited three days after the fix shipped for supported systems; isolate or retire hosts like it.</p></section><section id="s9" class="sec"><h2><span class="n">9</span><span class="t">Payload reverse engineering: <code>.compiled</code> files and <code>App_Web</code> DLLs</span></h2><p>Every successful NemesIIS request leaves its own source code on disk in plain text, so payload analysis is mostly reading, not reversing. The DLL's job in an investigation is to prove that nothing ran beyond what the URL shows.</p><h3 id="s9-1">The <code>.compiled</code> file</h3><p>A <code>.compiled</code> file is a one-element XML document, <code>&lt;preserve …/&gt;</code>, written next to the DLL. The attributes that matter:</p><figure class="tbl" id="t11"><figcaption><span class="xn">Table 11</span><span class="xc">The .compiled file</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>What it holds</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>virtualPath</code></td>
+<td>The page's virtual path, HTML-encoded</td>
+<td>With NemesIIS the path <em>is</em> the payload. Decode it and you have the injected VB.NET, line separators and all.</td>
+</tr>
+<tr>
+<td><code>assembly</code></td>
+<td>The DLL's name without <code>.dll</code></td>
+<td>Links the record to its payload DLL. A DLL that no <code>.compiled</code> file names is an orphan (below).</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td>The page class, for example <code>ASP.default_aspx</code></td>
+<td>Always the admin page's class for the WinSxS target</td>
+</tr>
+<tr>
+<td><code>hash</code>, <code>filehash</code></td>
+<td>ASP.NET's dependency hashes</td>
+<td>Useful for grouping, not for attribution</td>
+</tr>
+</tbody>
+</table></div></figure><p>The file's last-write time is the compile time. A legitimate <code>.compiled</code> file never has <code>WinSxS</code>, <code>aspnet_webadmin</code>, <code>/.../</code>, <code>Sub New</code>, <code>#If</code> or <code>#Const</code> in its <code>virtualPath</code>, so any of those is exploitation regardless of date.</p><h3 id="s9-2">Tying each log line to its artifact</h3><p>Most tools put an 8-character hex token in a VB comment at the end of the payload, for example <code>#EndIf '6ca09f9f</code>. The token appears in both the IIS log URL and the <code>.compiled</code> file's <code>virtualPath</code>. Matching on it links each request to the payload it produced, with no dependence on status codes or timing. In Case C it matched 24 log lines to 24 artifacts exactly. Where a tool uses no token, match on the decoded payload body instead.</p><h3 id="s9-3">The payload DLL</h3><p>The DLL is a standard ASP.NET page assembly, <code>App_Web_&lt;page&gt;.aspx.&lt;hash&gt;.&lt;random&gt;.dll</code>. In the payloads I examined:</p><ul>
+<li><strong>The payload is in the page class's static constructor (<code>.cctor</code>).</strong> That is what <code>Shared Sub New</code> compiles to, and it runs once when the type loads.</li>
+<li><strong>The original page code is moved into a method named <code>R(__ctrl)</code></strong> and disabled by the <code>#If P=0</code> block, so the page compiles cleanly.</li>
+<li><strong>The page path is stored as a UTF-16 string</strong> in the assembly's user-string heap. Searching the DLL for <code>aspnet_webadmin</code> or <code>WinSxS</code> in UTF-16 identifies a payload DLL even when its <code>.compiled</code> file is gone.</li>
+<li><strong>The PE header timestamp</strong> matches the compile time to within a second or two.</li>
+</ul><h3 id="s9-4">Analysis procedure</h3><p>I analyze payload DLLs statically and never load them, because loading the page type would run the static constructor.</p><ol>
+<li><strong>Verify integrity.</strong> Record SHA-256 at collection. When files cannot leave the environment, a PowerShell one-liner that gzips and Base64-encodes each DLL with its hash lets the analyst rebuild it from pasted text and confirm the hash. I tested the round trip through 80-column wrapping; it matched byte for byte.</li>
+<li><strong>Parse the .NET metadata</strong> (I used <code>dnfile</code>). Find the page class, disassemble its <code>.cctor</code>, and list the methods in the class.</li>
+<li><strong>List every external API the assembly references</strong> (MemberRef rows) after removing standard page scaffolding. Flag process, file, stream, network, socket, registry, reflection, <code>Assembly.Load</code>, and VB late-binding calls (<code>CreateObject</code>, <code>LateGet</code>, <code>LateCall</code>), which are how <code>WScript.Shell</code> appears.</li>
+<li><strong>Check for embedded content</strong>: managed resources (ManifestResource rows) and Win32 resources beyond the stock page.</li>
+<li><strong>Compare the IL with the decoded URL</strong>, instruction by instruction. In Cases A, B and D they matched exactly.</li>
+</ol><h3 id="s9-5">Payload families</h3><figure class="tbl w2" id="t12"><figcaption><span class="xn">Table 12</span><span class="xc">Payload families</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Family</th>
+<th>Fingerprint in the DLL</th>
+<th>Child process?</th>
+<th>Where output goes</th>
+<th>Seen in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>In-process echo</td>
+<td><code>Environment.MachineName</code>, <code>Response.AddHeader</code> or <code>Write</code>; no process APIs</td>
+<td>No</td>
+<td>Response header or body</td>
+<td>B, D, E</td>
+</tr>
+<tr>
+<td>Single shell command</td>
+<td>Late-bound <code>WScript.Shell</code> with <code>Exec</code> and <code>StdOut.ReadAll</code></td>
+<td>Yes: <code>cmd.exe</code> or the command itself</td>
+<td>Response header or body</td>
+<td>A, C, D</td>
+</tr>
+<tr>
+<td>Process with redirected output</td>
+<td><code>ProcessStartInfo</code> with <code>RedirectStandardOutput</code></td>
+<td>Yes</td>
+<td>Response</td>
+<td>C</td>
+</tr>
+<tr>
+<td>Fire-and-forget loader</td>
+<td><code>WScript.Shell.Run(Request("c"),0,False)</code></td>
+<td>Yes, if it compiles</td>
+<td>Nowhere; the command arrives in the POST body and is not in the DLL</td>
+<td>D (failed); E ran a variant that returned output in a header</td>
+</tr>
+<tr>
+<td>Output to file, read back</td>
+<td>Shell command with <code>&gt; C:\Windows\Temp\&lt;name&gt;.txt</code></td>
+<td>Yes</td>
+<td>A temp file the attacker then requests</td>
+<td>E</td>
+</tr>
+<tr>
+<td>Configuration and key reader</td>
+<td><code>ConnectionStrings</code>, <code>MachineKeySection</code>, <code>AppDomainAppPath</code>; registry reads for autogenerated keys</td>
+<td>No</td>
+<td>Response</td>
+<td>C, E</td>
+</tr>
+<tr>
+<td>Stateful multi-request</td>
+<td><code>HttpRuntime.Cache</code> reads and writes</td>
+<td>No</td>
+<td>Response, across several requests</td>
+<td>E</td>
+</tr>
+</tbody>
+</table></div></figure><p>Two families matter most for scoping. A loader's DLL never contains the command it ran, so only EDR or Security event 4688 can show it. Configuration and key readers start no process, so only the URL, the artifact and the response size show what they took.</p><h3 id="s9-6">Orphaned payload DLLs</h3><p>The app pool identity, which is also the attacker's identity, can delete files in its own compile cache. A <code>.compiled</code> file removed after the fact leaves its DLL behind. List every <code>App_Web_*.dll</code> written since the exposure window, drop those named by a surviving <code>.compiled</code> file, and search the rest for <code>aspnet_webadmin</code> or <code>WinSxS</code> in UTF-16. A match is a payload whose record was removed. A non-match is usually a leftover from a normal recompile.</p></section><section id="s10" class="sec"><h2><span class="n">10</span><span class="t">machineKey theft and post-patch persistence</span></h2><p>A stolen machineKey gives the attacker code execution on a fully patched server, and in two of the five cases the attacker took one deliberately. How far that reaches depends on the type of key, which can be read from IIS logs before anyone touches the server.</p><figure class="fig" id="f1"><figcaption><span class="xn">Figure 1</span><span class="xc">Two routes to the machineKey</span></figcaption><div class="dia routes">
+<div class="lane"><div class="lane-h"><b>NemesIIS</b>CVE-2026-142748</div>
+<ol class="steps"><li>One unauthenticated GET request reaches ASP.NET.</li><li>The injected code compiles and runs inside <code>w3wp.exe</code> as the app pool identity.</li><li>The payload reads the application's configuration and the registry in-process.</li></ol>
+<ul class="reach"><li class="yes"><span class="v">REACHES</span><span>An explicit key in the site <code>web.config</code></span></li><li class="yes"><span class="v">REACHES</span><span>An explicit key in the machine-level <code>web.config</code> or <code>machine.config</code></span></li><li class="yes"><span class="v">REACHES</span><span>Autogenerated key material and the app-path hash</span></li></ul></div>
+<div class="lane"><div class="lane-h"><b>IIS2Bleed</b>CVE-2026-145705</div>
+<ol class="steps"><li>An unauthenticated HTTP/2 or HTTP/3 multi-range request reaches HTTP.sys.</li><li>HTTP.sys reads past the end of a cached file in <code>w3wp.exe</code> memory.</li><li>The response returns whatever IIS cached next to that file.</li></ol>
+<ul class="reach"><li class="yes"><span class="v">REACHES</span><span>An explicit key in the site <code>web.config</code>, if the file has an 8.3 short name</span></li><li class="no"><span class="v">NO ROUTE</span><span>An explicit key in the machine-level configuration, by the published route</span></li><li class="no"><span class="v">NO ROUTE</span><span>Autogenerated key material, which is not in a file IIS caches</span></li></ul></div>
+<div class="join">With the key, an attacker can forge ViewState that the server accepts as genuine, and deserialization runs their code on a fully patched server.</div>
+</div></figure><p>NemesIIS can take either kind of key because its payload runs inside the application; IIS2Bleed can only leak what sits in a cached file, so it needs an explicit key.</p><h3 id="s10-1">Which exploit can steal which key</h3><figure class="tbl w2" id="t13"><figcaption><span class="xn">Table 13</span><span class="xc">Which exploit can steal which key</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Key type</th>
+<th>NemesIIS</th>
+<th>IIS2Bleed</th>
+<th>Reach if stolen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Explicit, in the site's <code>web.config</code></td>
+<td>Yes: the payload reads the configuration in-process</td>
+<td>Yes, if the file has an 8.3 name and HTTP/2 or HTTP/3 reaches HTTP.sys</td>
+<td>Every server that shares that <code>web.config</code>, typically all nodes in a farm</td>
+</tr>
+<tr>
+<td>Explicit, in the machine-level <code>web.config</code> or <code>machine.config</code></td>
+<td>Yes</td>
+<td>Not by the published route, which targets the site's file</td>
+<td>Every application on that server that inherits it, and every server built from the same image</td>
+</tr>
+<tr>
+<td>Autogenerated (<code>AutoGenerate,IsolateApps</code>)</td>
+<td>Yes: the payload reads the identity's key material from the registry and the app-path hash</td>
+<td>No: the material is not in a file IIS caches</td>
+<td>One application, under one identity, on one server</td>
+</tr>
+</tbody>
+</table></div></figure><aside class="mg"><span class="mg-s"><a href="https://sophos.com/en-us/blog/nemesiis-exploitation-targets-asp-net-machine-keys">Sophos</a>, <a href="https://rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7</a>, <a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a>, <a href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748">Field Effect</a></span></aside><p>The keys sign ViewState and, if the application uses Forms Authentication, the login ticket. With them an attacker can run code through forged ViewState and log in as any user, without touching the original vulnerability again. <a href="https://sophos.com/en-us/blog/nemesiis-exploitation-targets-asp-net-machine-keys">Sophos</a>, <a href="https://rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">Rapid7</a>, <a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a> and <a href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748">Field Effect</a> all report key theft at scale; none separates the two key types when scoping rotation.</p><h3 id="s10-2">Reading the key type from response sizes</h3><p>IIS does not log response bodies or headers, but it can log <code>sc-bytes</code>, the total bytes sent. A payload that writes plain text produces a response of a fixed header block plus that text. Subtract the header size and you have the length of what the attacker received.</p><p>In Case C I set the header size from requests whose output I knew, about 296 to 298 bytes, and decoded the four key requests:</p><figure class="tbl w2" id="t14"><figcaption><span class="xn">Table 14</span><span class="xc">Reading the key type from response sizes</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th><code>sc-bytes</code></th>
+<th>Text length</th>
+<th>Matching value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>348</td>
+<td>about 51 characters</td>
+<td><code>N:AutoGenerate,IsolateApps;AutoGenerate,IsolateApps</code></td>
+<td>Keys are autogenerated and app-isolated. Explicit hex keys would have been about 195 characters.</td>
+</tr>
+<tr>
+<td>311</td>
+<td>15 characters</td>
+<td><code>HMACSHA256,Auto</code></td>
+<td>Default validation and decryption algorithms</td>
+</tr>
+<tr>
+<td>3,369</td>
+<td>3,071 characters</td>
+<td>1,024 bytes as hyphen-separated hex</td>
+<td>The identity's full autogenerated key material</td>
+</tr>
+<tr>
+<td>306</td>
+<td>about 9 characters</td>
+<td>an integer</td>
+<td>The app-path hash <code>IsolateApps</code> uses to derive this application's keys</td>
+</tr>
+</tbody>
+</table></div></figure><aside class="mg"><span class="mg-k">Assessed</span></aside><p>That sequence is exactly what an attacker needs to derive this application's real ViewState keys, and it told me the theft was confined to one server before I had disk access. This is an inference from lengths, labelled <strong>assessed</strong>; confirm it by checking every <code>web.config</code> and <code>machine.config</code> for an explicit <code>&lt;machineKey&gt;</code>. The same method sized the Case C credential dumps in section 8. It needs <code>sc-bytes</code> in the log format, and the header size must be measured per server because it changes with the headers a site adds.</p><h3 id="s10-3">Rotation plan by key type</h3><aside class="mg"><span class="mg-s"><a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a></span></aside><p>Patch first, then rotate. Rotating on a vulnerable server lets the attacker read the new key (<a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a>).</p><ol>
+<li><strong>Find every place the key lives.</strong> Check the site and machine-level <code>web.config</code>, <code>machine.config</code> and any split <code>machineKey.config</code> on every node. Identical explicit values across nodes mean all of them are exposed.</li>
+<li><strong>Explicit keys:</strong> generate new <code>validationKey</code> and <code>decryptionKey</code> values (HMACSHA256 and AES), deploy them to every node in the same change window, and restart the app pools. Get the vendor's sign-off for packaged products.</li>
+<li><aside class="mg"><span class="mg-k">Assessed</span></aside><strong>Autogenerated keys:</strong> the simplest fix is to set new explicit keys in the application's <code>web.config</code>, which overrides the autogenerated material completely. Replacing the app pool identity also abandons the old material, since it is stored per identity (assessed; I have not confirmed where Windows stores it for a gMSA).</li>
+<li><strong>Invalidate sessions and Forms Authentication tickets</strong> issued under the old keys.</li>
+<li><strong>Rotate everything else the identity could read</strong>: connection-string passwords, service account and gMSA credentials, API keys in configuration files, and cloud credentials reachable from the server.</li>
+</ol><h3 id="s10-4">Hunting for use of stolen keys</h3><p>Forged ViewState is an ordinary POST to an ordinary page, with no WinSxS path and no compile event, so it needs different signals. Hunt from the theft time onward on each affected server:</p><ul>
+<li><strong>ASP.NET event 1316</strong> (ViewState verification failed) in the Application log. Bursts appear while an attacker tunes a payload. Event 1309 also records unhandled exceptions from bad payloads.</li>
+<li><strong>POSTs to <code>.aspx</code> pages with unusually large <code>cs-bytes</code></strong> from external sources, especially to pages the source never requested with a GET first.</li>
+<li><strong><code>w3wp.exe</code> child processes with no matching exploit URL</strong> in the logs.</li>
+<li><strong>Forms Authentication logins</strong> from sources that do not match the user's history, if the application uses it.</li>
+</ul><p>In Case C the logs after the theft held no further exploit requests, but the hunt for these signals was still open when this paper was written. IIS logs alone cannot rule ViewState abuse out. Rotation, not detection, is the control that ends the exposure.</p></section><section id="s11" class="sec"><h2><span class="n">11</span><span class="t">Forensic artifacts and how to read them</span></h2><p>The compile cache proves execution, the IIS log shows intent, and EDR shows consequences; no single source answers every question. This section lists where each artifact lives, what it proves, and the traps I hit.</p><h3 id="s11-1">Artifact map</h3><figure class="tbl w2" id="t15"><figcaption><span class="xn">Table 15</span><span class="xc">Artifact map</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Artifact</th>
+<th>Location</th>
+<th>Proves</th>
+<th>Survives patch and reboot?</th>
+<th>Traps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.compiled</code> record</td>
+<td><code>Temporary ASP.NET Files\root\&lt;app&gt;\&lt;path&gt;\</code> under every <code>Framework</code> and <code>Framework64</code> version folder</td>
+<td>A payload compiled; its full source; compile time</td>
+<td>Yes, in these cases; it had to be deleted by hand</td>
+<td>Missed if you scan only <code>v4.0.30319</code>, or if the cache was moved or cleared</td>
+</tr>
+<tr>
+<td>Payload DLL <code>App_Web_*.dll</code></td>
+<td>Same folder</td>
+<td>Code that was built and loaded</td>
+<td>Yes</td>
+<td>Its <code>.compiled</code> file may be gone (orphan); never load it</td>
+</tr>
+<tr>
+<td>Relocated cache</td>
+<td>Folder named by <code>&lt;compilation tempDirectory&gt;</code> in the site or machine-level <code>web.config</code></td>
+<td>Same as above</td>
+<td>Yes</td>
+<td>Sweeps that use fixed paths miss it</td>
+</tr>
+<tr>
+<td>Identity's own cache</td>
+<td><code>&lt;app pool profile&gt;\AppData\Local\Temp\Temporary ASP.NET Files</code> (assessed: used when the identity cannot write the framework folder)</td>
+<td>Same as above</td>
+<td>Yes</td>
+<td>I suspect this explains Case E's near-empty cache</td>
+</tr>
+<tr>
+<td>IIS W3C log</td>
+<td><code>%SystemDrive%\inetpub\logs\LogFiles\W3SVC&lt;n&gt;\</code> unless moved or centralized</td>
+<td>Every attempt, the injected code, status, timing, byte counts</td>
+<td>Until rotation deletes it</td>
+<td><code>c-ip</code> is the proxy's address behind a load balancer; POST bodies and response headers are never logged</td>
+</tr>
+<tr>
+<td>HTTP.sys error log</td>
+<td><code>%windir%\System32\LogFiles\HTTPERR\</code></td>
+<td>Requests HTTP.sys rejected before IIS</td>
+<td>Until rotation</td>
+<td>Often skipped; check it for malformed exploit attempts</td>
+</tr>
+<tr>
+<td>Memory of <code>w3wp.exe</code></td>
+<td>Live only</td>
+<td>Loaded payload assemblies, in-memory implants</td>
+<td><strong>No</strong>: gone at app pool recycle, <code>iisreset</code> or reboot</td>
+<td>Capture before any remediation step</td>
+</tr>
+<tr>
+<td>EDR process tree</td>
+<td>EDR console</td>
+<td><code>w3wp.exe</code> → <code>vbc.exe</code> (usually twice per compile) → <code>cvtres.exe</code>; shells and recon tools under <code>w3wp.exe</code></td>
+<td>Per retention</td>
+<td>In-process payloads produce no child process</td>
+</tr>
+<tr>
+<td>Security event 4688</td>
+<td>Security log</td>
+<td>Process creation with command line, if enabled</td>
+<td>Per log size</td>
+<td>Off by default; command-line logging is a separate setting</td>
+</tr>
+<tr>
+<td>Security event 4663 on the WinSxS <code>default.aspx</code></td>
+<td>Security log</td>
+<td><code>w3wp.exe</code> read the exploit target (<a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a>)</td>
+<td>Per log size</td>
+<td>Needs a SACL on that file set in advance</td>
+</tr>
+<tr>
+<td>ASP.NET events 1309 and 1316</td>
+<td>Application log</td>
+<td>Compile errors from bad payloads; ViewState validation failures after key theft</td>
+<td>Per log size</td>
+<td>Noisy on busy sites; filter on the exploit path or the theft window</td>
+</tr>
+<tr>
+<td>Attacker output files</td>
+<td><code>C:\Windows\Temp\</code> and the NetworkService temp folder: <code>o_&lt;6&gt;.txt</code>, <code>nmx_&lt;8 hex&gt;.txt</code>, <code>nms&lt;digits&gt;.txt</code>, <code>KB&lt;digits&gt;.tmp</code></td>
+<td>Command output the attacker read back</td>
+<td>Until deleted</td>
+<td>Name patterns vary by tool; see Appendix C</td>
+</tr>
+<tr>
+<td>New script files and handlers</td>
+<td>Web roots: <code>.aspx</code>, <code>.ashx</code>, <code>.asmx</code> since the exposure window; <code>web.config</code> handler additions such as a <code>.q7x</code> extension (<a href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748">Field Effect</a>)</td>
+<td>A web shell</td>
+<td>Yes</td>
+<td>Shells can backdate timestamps; scan content, not just dates</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="s11-2">Reading IIS logs correctly</h3><ul>
+<li><strong><code>cs-uri-stem</code> is largely decoded.</strong> Curly quotes and U+2028 appear as raw UTF-8. Opened with the wrong encoding, they show up as <code>â€</code> sequences. Search for the encoded form, the raw characters and the mangled form.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a></span></aside><strong>Traversal can sit in <code>cs-uri-stem</code></strong> because ASP.NET rewrites the URL before logging (<a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a>).</li>
+<li><strong>Behind a proxy, add the client-IP header as a custom field</strong> (<code>X-Forwarded-For</code> or the device's equivalent). In Cases C and D every request showed the proxy's address, and real sources had to come from the proxy's own logs.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection">Elastic</a></span></aside><strong>Enable <code>sc-bytes</code>, <code>cs-bytes</code> and <code>time-taken</code>.</strong> For IIS2Bleed hunting, also add the <code>Range</code> request header through enhanced logging (<a href="https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection">Elastic</a>).</li>
+</ul><h3 id="s11-3">Deciding whether a request executed</h3><p>Status codes and response times do not separate executed requests from failed ones. Across the five cases:</p><figure class="tbl w2" id="t16"><figcaption><span class="xn">Table 16</span><span class="xc">Deciding whether a request executed</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Status</th>
+<th><code>time-taken</code></th>
+<th>Compiled?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C</td>
+<td>200</td>
+<td>about 0.5 s</td>
+<td>Yes (24 of 24)</td>
+</tr>
+<tr>
+<td>B</td>
+<td>200</td>
+<td>about 2 s</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>D</td>
+<td>200</td>
+<td>1.2 to 22 s</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>A</td>
+<td>500</td>
+<td>30 to 38 s</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>D</td>
+<td>500</td>
+<td>124 to 427 ms</td>
+<td>No</td>
+</tr>
+<tr>
+<td>A–E</td>
+<td>404</td>
+<td>fast</td>
+<td>No</td>
+</tr>
+</tbody>
+</table></div></figure><aside class="mg"><span class="mg-s"><a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a>, <a href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748">Field Effect</a></span></aside><p>A 1-second threshold would have missed 19 of the 24 executions in Case C. <a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a> and <a href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748">Field Effect</a> reached the same conclusion from their telemetry. Use this order instead:</p><ol>
+<li><strong>Token match.</strong> The request's hex token, or its decoded payload, appears in a <code>.compiled</code> file's <code>virtualPath</code>: <strong>confirmed compiled</strong>.</li>
+<li><strong>Cache intact, no match.</strong> Other artifacts from the same period survive and none matches this request: <strong>failed</strong>.</li>
+<li><strong>Cache missing or incomplete.</strong> Look for <code>vbc.exe</code> launched by <code>w3wp.exe</code> within a few seconds of the log line, and inspect <code>w3wp.exe</code> memory if it has not restarted: <strong>confirmed</strong> or <strong>likely</strong>, depending on what is found.</li>
+<li><strong>Status and timing only.</strong> A 404 is a failure. Anything else is <strong>possible</strong> execution and needs one of the steps above.</li>
+</ol><p>Compiled is not the end of the question. For a shell payload, confirm the child process in EDR or event 4688. For any payload, <code>sc-bytes</code> shows whether output came back.</p><h3 id="s11-4">Collection order before remediation</h3><p>Patching, restarting or recycling destroys evidence. On a flagged server, in this order:</p><ol>
+<li>Remove the server from the load balancer or contain it at the network layer.</li>
+<li>Capture <code>w3wp.exe</code> memory for each app pool.</li>
+<li>Copy every compile-cache folder, including relocated and identity-profile caches, with timestamps and hashes.</li>
+<li>Copy IIS site logs and HTTP.sys error logs from the day before the first exploit request onward.</li>
+<li>Export Security, System, Application, PowerShell and Sysmon logs for the window.</li>
+<li>Copy <code>web.config</code>, <code>machine.config</code> and <code>applicationHost.config</code>. They contain secrets; handle the package accordingly.</li>
+<li>Pull load balancer, ADC or WAF logs for the same window.</li>
+</ol><p>Only then patch, restart and clean up. Stop only the affected app pool rather than running <code>iisreset</code>, which takes down every site on the server.</p></section><section id="s12" class="sec"><h2><span class="n">12</span><span class="t">Detection and hunting strategy</span></h2><p>No single telemetry source sees every stage of these attacks, so detection has to be layered from the request through to key abuse. The layer most teams rely on, <code>w3wp.exe</code> child processes, would have missed every payload in Case B, five of six in Case D, and the key theft in Case C.</p><h3 id="s12-1">Which signal catches which payload</h3><figure class="tbl w3" id="t17"><figcaption><span class="xn">Table 17</span><span class="xc">Which signal catches which payload</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>In-process probe</th>
+<th>Shell command</th>
+<th>Loader</th>
+<th>Config or key reader</th>
+<th>Forged ViewState (after key theft)</th>
+<th>IIS2Bleed leak</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IIS log exploit pattern</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>IIS log 404 short name then 206 / Win32 998</td>
+<td>No</td>
+<td>No</td>
+<td>No</td>
+<td>No</td>
+<td>No</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Event 4663 read of WinSxS <code>default.aspx</code> (needs a SACL in advance)</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>w3wp.exe</code> → <code>vbc.exe</code></td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>.compiled</code> / <code>App_Web_*.dll</code> written in the cache</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>w3wp.exe</code> child process</td>
+<td>No</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Sometimes (registry or <code>findstr</code> variants)</td>
+<td>Often</td>
+<td>No</td>
+</tr>
+<tr>
+<td>YARA on the compile cache</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>Yes</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>ASP.NET event 1316 bursts</td>
+<td>No</td>
+<td>No</td>
+<td>No</td>
+<td>No</td>
+<td>Sometimes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Large POSTs to app pages from new sources</td>
+<td>No</td>
+<td>No</td>
+<td>No</td>
+<td>No</td>
+<td>Sometimes</td>
+<td>No</td>
+</tr>
+</tbody>
+</table></div></figure><p>Two gaps stand out. Nothing in a standard deployment reliably catches forged ViewState once keys are gone, which is why rotation is mandatory. And nothing on the host sees an IIS2Bleed leak; only IIS logs with the right fields do.</p><h3 id="s12-2">Layer 1: the request</h3><ul>
+<li>Deploy the Sigma web rules in Appendix A against IIS logs (<code>web_iis_nemesiis_exploit_request</code>, <code>web_iis_nemesiis_cookieless_traversal</code>, <code>web_iis2bleed_shortname_staging</code>) and the matching KQL, SPL and ES|QL.</li>
+<li>Investigate every match whatever its status code. Then confirm execution with the procedure in section 11.</li>
+<li>Log the real client IP behind proxies, plus <code>sc-bytes</code>, <code>cs-bytes</code>, <code>time-taken</code> and <code>sc-win32-status</code>. Add the <code>Range</code> header if you want the IIS2Bleed hunt.</li>
+<li>Treat WAF rules as a stopgap. I saw fullwidth punctuation and runtime-built slashes designed to slip past rules written for the original encodings.</li>
+</ul><h3 id="s12-3">Layer 2: the compile</h3><ul>
+<li>Alert on <code>w3wp.exe</code> starting <code>vbc.exe</code> (<code>proc_creation_win_iis_worker_spawns_vb_compiler</code>). On servers with no VB.NET applications, any match is high confidence. On servers with VB apps, triage by window and by the cache contents.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a></span></aside>Put a SACL with read auditing on every WinSxS <code>aspnet_webadmin</code> <code>default.aspx</code> now. <a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a> validated the 4663 read as a high-confidence signal; legitimate traffic never reads that file. It costs nothing on a patched server and catches the next variant of this technique.</li>
+<li>Run the YARA rules in Appendix B across every compile cache on a schedule, including relocated and identity-profile caches. <code>NemesIIS_Payload_DLL_WinSxS_Page</code> also finds payloads whose <code>.compiled</code> record was deleted.</li>
+</ul><h3 id="s12-4">Layer 3: post-exploitation</h3><ul>
+<li>Alert on markers, temp-file redirection and credential sweeps under <code>w3wp.exe</code> (<code>proc_creation_win_iis_nemesiis_post_exploitation</code>) and on machineKey discovery (<code>proc_creation_win_iis_machinekey_discovery</code>). Both are critical: there is no benign reason for either.</li>
+<li>Hunt web roots for new <code>.aspx</code>, <code>.ashx</code> and <code>.asmx</code> files and <code>web.config</code> handler changes, by content rather than timestamp.</li>
+<li>Watch for <code>w3wp.exe</code> making outbound connections, and for requests to cloud metadata endpoints from its children.</li>
+</ul><h3 id="s12-5">Layer 4: key abuse</h3><ul>
+<li>From each confirmed theft time, alert on bursts of ASP.NET event 1316 (<code>win_application_aspnet_viewstate_validation_failure</code>).</li>
+<li>Baseline POST sizes to Web Forms pages and alert on outliers from sources with no prior GET.</li>
+<li>Review Forms Authentication logins after the theft time for sources that do not match the user's history.</li>
+</ul><h3 id="s12-6">Confidence tiers for triage</h3><ol>
+<li><strong>Critical:</strong> a cache artifact or YARA match, or a key-discovery command under <code>w3wp.exe</code>. Treat as compromise.</li>
+<li><strong>High:</strong> an exploit-pattern request plus a <code>vbc.exe</code> run within seconds, or a 4663 read of the WinSxS page. Treat as likely compromise until the cache is checked.</li>
+<li><strong>Medium:</strong> an exploit-pattern request alone. Confirm or rule out with section 11.</li>
+<li><strong>Low:</strong> a source IP or user agent from Appendix C with no exploit pattern. Context only.</li>
+</ol><h3 id="s12-7">How the detection content was tested</h3><ul>
+<li><strong>YARA:</strong> compiled with yara-python 4.5.4 and run against synthetic reconstructions of <code>.compiled</code> records, payload DLLs and output files, with benign controls. All positives matched and all controls stayed clean. They were not run against the original artifacts.</li>
+<li><strong>Sigma:</strong> parsed and converted to SPL with pySigma 2.4. The online tag validator could not run in my analysis setup.</li>
+<li><strong>KQL, SPL, PowerQuery, XQL and ES|QL:</strong> written against each product's documented default schema and reviewed by hand, but not executed. Check field names in your tenant before scheduling them.</li>
+</ul></section><section id="s13" class="sec"><h2><span class="n">13</span><span class="t">Containment, remediation and recovery</span></h2><p>The right response depends on what the payload did, not on whether exploitation happened, and the payload source on disk usually answers that within an hour. I sort every exposed server into one of five tiers.</p><figure class="fig" id="f2"><figcaption><span class="xn">Figure 2</span><span class="xc">The three questions that place a server in a response tier</span></figcaption><div class="dia tiers">
+<div class="q"><div class="ask"><span>Question 1</span><b>Did exploit requests reach the server?</b></div><div class="ans"><div><span>No exploit-pattern requests, with logs that cover the whole window</span><span class="t"><b>Tier 0</b> Exposed only</span></div><div class="next"><span>Yes</span><span class="t">Go to question 2</span></div></div></div>
+<div class="q"><div class="ask"><span>Question 2</span><b>Did a payload compile?</b></div><div class="ans"><div><span>No artifacts, and the compile cache is intact</span><span class="t"><b>Tier 1</b> Attempted only</span></div><div class="next"><span>Yes</span><span class="t">Go to question 3</span></div></div></div>
+<div class="q"><div class="ask"><span>Question 3</span><b>What did the payload do?</b></div><div class="ans"><div><span>Only in-process echoes or a single harmless command</span><span class="t"><b>Tier 2</b> Probe executed</span></div><div><span>A shell, a credential sweep, or a connection-string or machineKey read</span><span class="t"><b>Tier 3</b> Data or keys taken</span></div><div><span>Implants, web shells, persistence, escalation or lateral movement</span><span class="t"><b>Tier 4</b> Beyond discovery</span></div></div></div>
+</div></figure><p>Three questions place a server: whether exploit requests reached it, whether a payload compiled, and what that payload did.</p><h3 id="s13-1">Tiers</h3><figure class="tbl w2" id="t18"><figcaption><span class="xn">Table 18</span><span class="xc">Tiers</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Evidence</th>
+<th>Cases</th>
+<th>Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0. Exposed, no exploitation found</td>
+<td>Logs cover the whole window, caches intact, no exploit-pattern requests</td>
+<td>(none of these)</td>
+<td>Patch both CVEs and restart. Verify loaded builds and override switches. Rotate explicit keys if HTTP/2 or HTTP/3 was exposed.</td>
+</tr>
+<tr>
+<td>1. Attempted only</td>
+<td>Exploit requests, no artifacts, cache intact</td>
+<td>Part of D</td>
+<td>Tier 0, plus block the sources and keep the logs</td>
+</tr>
+<tr>
+<td>2. Probe executed, payload verified</td>
+<td>Artifacts whose source and IL show only in-process echoes or a single harmless command</td>
+<td>A, B, D</td>
+<td>Collect evidence, then patch, restart and clear the cache. Confirm in EDR that nothing else ran. Rotate keys as a precaution.</td>
+</tr>
+<tr>
+<td>3. Commands, configuration or keys taken</td>
+<td>A shell, credential sweep, connection-string or machineKey read</td>
+<td>C, E</td>
+<td>Contain, collect, patch, then rotate machineKeys and every secret the identity could read; invalidate sessions; hunt for key abuse and identity misuse</td>
+</tr>
+<tr>
+<td>4. Anything beyond discovery</td>
+<td>Implants, web shells, persistence, privilege escalation, lateral movement, or a domain controller touched</td>
+<td>(reported by others)</td>
+<td>Rebuild from known-good media; reset credentials domain-wide if a domain identity or DC was involved</td>
+</tr>
+</tbody>
+</table></div></figure><aside class="mg"><span class="mg-s"><a href="https://learn.microsoft.com/lifecycle/products/windows-server-2012-r2">Microsoft Lifecycle</a>, <a href="https://learn.microsoft.com/en-us/lifecycle/faq/extended-security-updates">ESU FAQ</a>, <a href="https://techcommunity.microsoft.com/blog/azurearcblog/end-of-lifecycle-for-windows-server-2012-and-2012-r2/4564611">Azure Arc blog</a>, <a href="https://learn.microsoft.com/en-us/dotnet/framework/release-notes/2026/12-08-december-cumulative-update">release notes</a>, <a href="https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/">Microsoft Security blog</a>, <a href="https://www.thestack.technology/mass-exploitation-of-nemesiis-is-now-underway-in-a-hacker-feeding-frenzy/">The Stack</a></span></aside><p>As of December 11, 2026, Microsoft has published no NemesIIS update for Windows Server 2012 or 2012 R2. Their Extended Security Updates ended on October 13, 2026 (<a href="https://learn.microsoft.com/lifecycle/products/windows-server-2012-r2">Microsoft Lifecycle</a>, <a href="https://learn.microsoft.com/en-us/lifecycle/faq/extended-security-updates">ESU FAQ</a>, <a href="https://techcommunity.microsoft.com/blog/azurearcblog/end-of-lifecycle-for-windows-server-2012-and-2012-r2/4564611">Azure Arc blog</a>), and the December 8 .NET Framework release notes list updates only for Windows Server 2016 and later (<a href="https://learn.microsoft.com/en-us/dotnet/framework/release-notes/2026/12-08-december-cumulative-update">release notes</a>). Microsoft's exploitation guidance says out-of-support .NET Framework and Windows configurations do not receive standard servicing, and tells their owners to apply temporary controls while they move to a supported configuration (<a href="https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/">Microsoft Security blog</a>). This is a statement about what Microsoft has published, not a prediction that no update will ever be issued. Isolate or retire these servers whatever their tier. The UK NCSC's general advice for affected systems, which does not name Server 2012, is to isolate them and replace them with fully updated ones (<a href="https://www.thestack.technology/mass-exploitation-of-nemesiis-is-now-underway-in-a-hacker-feeding-frenzy/">The Stack</a>).</p><h3 id="s13-2">Order of operations for tiers 2 to 4</h3><ol>
+<li><strong>Contain without destroying evidence.</strong> Pull the node from the load balancer or apply an EDR network quarantine. Do not recycle the app pool, run <code>iisreset</code> or reboot yet.</li>
+<li><strong>Collect</strong> in the order in section 11, memory first.</li>
+<li><strong>Patch both CVEs and restart.</strong> Confirm the build loaded in each new <code>w3wp.exe</code>, and that no override switch re-enables the old behaviour.</li>
+<li><strong>Rotate machineKeys</strong> after patching, by key type (section 10), on every node that shares them. Restart the app pools.</li>
+<li><strong>Invalidate sessions</strong> and Forms Authentication tickets.</li>
+<li><strong>Rotate secrets the identity could read</strong>: connection strings, API keys, service and gMSA credentials, cloud credentials. In Case C that list came straight from the recon output and the 154 KB credential sweep.</li>
+<li><strong>Clear the compile cache</strong> for the affected application, after the copies are verified.</li>
+<li><strong>Hunt for abuse</strong> from the theft time: event 1316, anomalous POSTs, <code>w3wp.exe</code> children with no exploit URL, unusual logins, and the app pool identity's activity in Active Directory.</li>
+<li><strong>Reduce the blast radius for next time</strong>: app pools on virtual accounts instead of domain accounts, explicit <code>httpRuntime targetFramework</code> of 4.6.2 or later, <code>w3wp.exe</code> blocked from writing to web roots, HTTP/2 kept off where it is not needed, and the WinSxS SACL from section 12.</li>
+</ol><h3 id="s13-3">Common mistakes to avoid</h3><ul>
+<li><strong>Patching first.</strong> A restart unloads payload assemblies from memory, and some cleanup routines delete the cache.</li>
+<li><strong>Calling a 500 a failure, or treating a 404 as proof the server is patched.</strong> See section 11.</li>
+<li><strong>Rotating keys before patching</strong>, which hands the new key to anyone still exploiting the server.</li>
+<li><strong>Rotating one node of a farm</strong> when the explicit key is shared across all of them.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a></span></aside><strong>Assuming the patch status shown by an RMM tool is real</strong> before the restart has happened (<a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a>).</li>
+</ul></section><section id="s14" class="sec"><h2><span class="n">14</span><span class="t">Related: CVE-2026-105519, the IIS Forms Authentication bypass</span></h2><aside class="mg"><span class="mg-s"><a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">VulnCheck</a>, <a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a></span></aside><p>CVE-2026-105519 is a separate IIS path-equivalence flaw that bypasses ASP.NET Forms Authentication on protected endpoints, fixed in an out-of-band IIS update on December 10, 2026. It does not share NemesIIS's root cause, and neither the December 8 .NET update nor the Windows cumulative update fixes it (<a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">VulnCheck</a>, <a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Huntress</a>). It belongs in this paper because its probes look like NemesIIS probes in IIS logs, and because the same exposed servers need all three fixes.</p><h3 id="s14-1">What it needs and what it gives</h3><ul>
+<li><strong>Precondition:</strong> Microsoft says exploitation requires the application to use ASP.NET Forms Authentication together with configuration-based access restrictions on a protected endpoint. Sites without both are not exposed.</li>
+<li><strong>Impact:</strong> unauthenticated access to content the configuration was supposed to protect. It is an authorization bypass, not code execution, unless what sits behind the protected path offers a route to it.</li>
+<li><aside class="mg"><span class="mg-s"><a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a>, <a href="https://learn.microsoft.com/lifecycle/products/windows-server-2012-r2">Microsoft Lifecycle</a></span></aside><strong>Scope:</strong> IIS on Windows 10, Windows 11 and Windows Server 2022 and 2025 (<a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a>). Server 2012 and 2012 R2 left support on October 13, 2026 (<a href="https://learn.microsoft.com/lifecycle/products/windows-server-2012-r2">Microsoft Lifecycle</a>) and do not appear on the fix list; treat them as exposed.</li>
+<li><strong>Restart:</strong> Microsoft says systems are not protected until they restart.</li>
+</ul><h3 id="s14-2">Exploitation status</h3><aside class="mg"><span class="mg-s"><a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a></span></aside><p><a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a> reports attempts from early December 9, a day before the fix, and says Microsoft reports exploitation and CISA added it to KEV. Wiz had not found a successful bypass. Huntress and SentinelOne had not confirmed exploitation in their telemetry. I did not confirm it in any of the five cases.</p><h3 id="s14-3">Telling it apart from NemesIIS in logs</h3><aside class="mg"><span class="mg-s"><a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a></span></aside><p>Both can use a cookieless session token such as <code>/(X(A))/</code> with dot-dot or backslash traversal (<a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">Wiz</a>), so the token alone does not say which CVE a request targets. The target and the success signal do:</p><figure class="tbl" id="t19"><figcaption><span class="xn">Table 19</span><span class="xc">Telling it apart from NemesIIS in logs</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Feature</th>
+<th>NemesIIS</th>
+<th>CVE-2026-105519</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Target</td>
+<td>WinSxS <code>aspnet_webadmin</code> <code>default.aspx</code></td>
+<td>A Forms-protected path in the application itself</td>
+</tr>
+<tr>
+<td>Payload in the URL</td>
+<td>VB.NET breakout: encoded quotes, U+2028, <code>Shared Sub New</code></td>
+<td>None; only path variants</td>
+</tr>
+<tr>
+<td>Success looks like</td>
+<td>A compiled artifact in the cache, whatever the status code</td>
+<td>Protected content served (200) to a client with no authentication cookie, often after the same client was redirected to login on the normal path</td>
+</tr>
+<tr>
+<td>Host evidence</td>
+<td><code>vbc.exe</code> under <code>w3wp.exe</code>, <code>.compiled</code> files</td>
+<td>Usually none; the app serves its own content</td>
+</tr>
+</tbody>
+</table></div></figure><p>To hunt for it, compare each client's responses on a protected path and its odd-looking variants: a redirect to the login page on the normal path followed by a 200 on a variant is the pattern to chase. Because Microsoft has not published the triggering request, any log hunt for this CVE is a heuristic; a clean result lowers the likelihood but does not rule it out.</p></section><section id="s15" class="sec"><h2><span class="n">15</span><span class="t">Lessons and recommendations</span></h2><p>The window from patch to mass exploitation was under a day, and in Case C the machineKeys were gone 58 minutes after the first exploit request. Plans built around a weekly patch cycle and process-based detection did not survive contact with either exploit.</p><h3 id="s15-1">For IT and security leadership</h3><ol>
+<li><strong>Keep an emergency patch path for internet-facing servers measured in hours,</strong> with a restart included. Report patch status from loaded builds, not installed KBs.</li>
+<li><aside class="mg"><span class="mg-k">Assessed</span></aside><strong>Retire Windows Server 2012 and 2012 R2 web servers.</strong> In Case E a host I assess as likely Server 2012 R2, an OS with no published NemesIIS update (section 13), was exploited three days after the fix shipped for supported systems.</li>
+<li><strong>Know which sites bypass your WAF or load balancer.</strong> Every successful request in Case E went to the one directly exposed site.</li>
+<li><strong>Budget for secret rotation, not just patching,</strong> whenever an internet-facing application server is confirmed compromised. A stolen key outlives the patch.</li>
+</ol><h3 id="s15-2">For incident responders</h3><ol>
+<li><strong>Collect before you patch.</strong> Memory, compile caches and logs, in that order.</li>
+<li><strong>Match log lines to artifacts by payload token,</strong> not by status code or response time.</li>
+<li><strong>Use <code>sc-bytes</code> to inventory what left the server,</strong> and treat large dump outputs as disclosed.</li>
+<li><strong>Read the key type before planning rotation.</strong> Autogenerated keys confine a theft to one server; explicit keys usually do not.</li>
+<li><strong>Scan every framework folder and every relocated cache,</strong> and look for orphaned payload DLLs.</li>
+<li><strong>Separate compiled, executed and output-returned</strong> in every finding.</li>
+</ol><h3 id="s15-3">For detection engineers</h3><ol>
+<li><strong>Detect the compile, not just the children.</strong> <code>w3wp.exe</code> → <code>vbc.exe</code> and cache writes see in-process payloads that child-process rules miss.</li>
+<li><strong>Arm the WinSxS admin page with a SACL</strong> as a tripwire for the next variant.</li>
+<li><strong>Normalize encodings before matching URLs:</strong> percent-encoded, raw UTF-8, fullwidth and mis-decoded forms.</li>
+<li><strong>Log the fields these hunts need</strong> before the next incident: client IP behind proxies, byte counts, <code>sc-win32-status</code> and, for HTTP.sys bugs, the <code>Range</code> header.</li>
+</ol><h3 id="s15-4">Open questions</h3><ul>
+<li>Whether the Case A command produced a child process and returned output.</li>
+<li>The real source addresses behind the proxies in Cases C and D.</li>
+<li>Whether forged ViewState was used after the thefts in Cases C and E.</li>
+<li>Whether IIS2Bleed was attempted in a way the available logs could not show. My log review found no trace, but default IIS logging does not record the <code>Range</code> header, so that result is not conclusive.</li>
+</ul></section><section id="sa" class="sec"><h2><span class="n">Appendix A</span><span class="t">Detection rule pack</span></h2><p>Seven Sigma rules and 13 queries across five SIEM and EDR platforms cover both CVEs from request to key abuse. The full YAML, with metadata, references and ATT&amp;CK tags, is in the rule pack that accompanies this paper; the detection logic is reproduced here.</p><h3 id="sa-1">Sigma rules</h3><figure class="tbl w2" id="t20"><figcaption><span class="xn">Table 20</span><span class="xc">Sigma rules</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Log source</th>
+<th>Level</th>
+<th>Catches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>web_iis_nemesiis_exploit_request</code></td>
+<td>IIS web logs</td>
+<td>High</td>
+<td>WinSxS target, multi-dot traversal, VB breakout keywords, encoded and raw Unicode quotes and separators</td>
+</tr>
+<tr>
+<td><code>web_iis_nemesiis_cookieless_traversal</code></td>
+<td>IIS web logs</td>
+<td>High</td>
+<td>Cookieless token plus traversal (NemesIIS universal variant; also CVE-2026-105519 probing)</td>
+</tr>
+<tr>
+<td><code>web_iis2bleed_shortname_staging</code></td>
+<td>IIS web logs</td>
+<td>Medium</td>
+<td>8.3 short-name request returning 404; correlate with 206 / Win32 998</td>
+</tr>
+<tr>
+<td><code>proc_creation_win_iis_worker_spawns_vb_compiler</code></td>
+<td>Process creation</td>
+<td>Medium</td>
+<td><code>w3wp.exe</code> → <code>vbc.exe</code></td>
+</tr>
+<tr>
+<td><code>proc_creation_win_iis_nemesiis_post_exploitation</code></td>
+<td>Process creation</td>
+<td>Critical</td>
+<td>Tool markers, temp-file redirection, execution checks, Case C recon and credential sweep</td>
+</tr>
+<tr>
+<td><code>proc_creation_win_iis_machinekey_discovery</code></td>
+<td>Process creation</td>
+<td>Critical</td>
+<td>Key configuration or autogenerated key reads under <code>w3wp.exe</code></td>
+</tr>
+<tr>
+<td><code>win_application_aspnet_viewstate_validation_failure</code></td>
+<td>Application log</td>
+<td>Medium</td>
+<td>ASP.NET event 1316</td>
+</tr>
+</tbody>
+</table></div></figure><figure class="lst" id="l1"><figcaption><span class="xn">Listing 1</span><span class="xc">web_iis_nemesiis_exploit_request</span><span class="xl">Sigma</span><button type="button" class="copy">Copy</button></figcaption><pre><code># web_iis_nemesiis_exploit_request (id afd84a4e-5588-4ca8-8b21-75cac2595b91)
+logsource:
+  category: webserver
+detection:
+  selection_target:
+    cs-uri-stem|contains:
+      - &#x27;aspnet_webadmin&#x27;
+      - &#x27;/WinSxS/&#x27;
+      - &#x27;/.../.../&#x27;
+  selection_breakout:
+    - cs-uri-stem|contains:
+        - &#x27;Shared+Sub+New&#x27;
+        - &#x27;Shared Sub New&#x27;
+        - &#x27;Sub+R(__ctrl)&#x27;
+        - &#x27;Sub R(__ctrl)&#x27;
+        - &#x27;#If+P=0&#x27;
+        - &#x27;#If P=0&#x27;
+        - &#x27;#Const+P=1&#x27;
+        - &#x27;%E2%80%A8&#x27;
+        - &#x27;%E2%80%9C&#x27;
+        - &#x27;%E2%80%9D&#x27;
+        - &#x27;%EF%BC%82&#x27;
+        - &quot;\u2028&quot;
+        - &quot;“&quot;
+        - &quot;”&quot;
+        - &quot;＂&quot;
+        - &#x27;â€&#x27;
+    - cs-uri-query|contains:
+        - &#x27;Shared+Sub+New&#x27;
+        - &#x27;#If+P=0&#x27;
+        - &#x27;%E2%80%A8&#x27;
+        - &#x27;WScript.Shell&#x27;
+  condition: selection_target or selection_breakout
+level: high
+</code></pre></figure><figure class="lst" id="l2"><figcaption><span class="xn">Listing 2</span><span class="xc">web_iis_nemesiis_cookieless_traversal</span><span class="xl">Sigma</span><button type="button" class="copy">Copy</button></figcaption><pre><code># web_iis_nemesiis_cookieless_traversal (id 8af5dfc5-519b-4e84-8153-e221312c02df)
+logsource:
+  category: webserver
+detection:
+  selection_token:
+    cs-uri-stem|contains: [&#x27;/(X(&#x27;, &#x27;/(S(&#x27;, &#x27;/(A(&#x27;]
+  selection_traversal:
+    - cs-uri-stem|contains: [&#x27;/..&#x27;, &#x27;\\..&#x27;]
+    - cs-uri-query|contains: [&#x27;\\..&#x27;, &#x27;..\\&#x27;]
+  condition: selection_token and selection_traversal
+level: high
+</code></pre></figure><figure class="lst" id="l3"><figcaption><span class="xn">Listing 3</span><span class="xc">web_iis2bleed_shortname_staging</span><span class="xl">Sigma</span><button type="button" class="copy">Copy</button></figcaption><pre><code># web_iis2bleed_shortname_staging (id 4d189ceb-f756-4f00-a5a7-e6ea5af29c4b)
+logsource:
+  category: webserver
+detection:
+  selection:
+    cs-uri-stem|contains: &#x27;~1.&#x27;
+    sc-status: 404
+  condition: selection
+level: medium
+</code></pre></figure><figure class="lst" id="l4"><figcaption><span class="xn">Listing 4</span><span class="xc">proc_creation_win_iis_worker_spawns_vb_compiler</span><span class="xl">Sigma</span><button type="button" class="copy">Copy</button></figcaption><pre><code># proc_creation_win_iis_worker_spawns_vb_compiler (id 0e343f91-cc26-4a47-8cf7-a5a06937fcf6)
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    ParentImage|endswith: &#x27;\w3wp.exe&#x27;
+    Image|endswith: &#x27;\vbc.exe&#x27;
+  condition: selection
+level: medium
+</code></pre></figure><figure class="lst" id="l5"><figcaption><span class="xn">Listing 5</span><span class="xc">proc_creation_win_iis_nemesiis_post_exploitation</span><span class="xl">Sigma</span><button type="button" class="copy">Copy</button></figcaption><pre><code># proc_creation_win_iis_nemesiis_post_exploitation (id 8df6492c-93f9-4cd2-815a-1909681bc0ab)
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_parent:
+    ParentImage|endswith: &#x27;\w3wp.exe&#x27;
+  selection_markers:
+    CommandLine|contains:
+      - &#x27;NEMESIIS&#x27;
+      - &#x27;NMSS&#x27;
+      - &#x27;\Windows\Temp\o_&#x27;
+      - &#x27;\Windows\Temp\nmx_&#x27;
+      - &#x27;\Windows\Temp\nms&#x27;
+      - &#x27;set /a&#x27;
+      - &#x27;echo RCE:&#x27;
+      - &#x27;cmdkey /list&#x27;
+      - &#x27;appcmd list apppool /text:*&#x27;
+      - &#x27;APP_POOL_CONFIG&#x27;
+      - &#x27;unattend.xml&#x27;
+      - &#x27;schtasks /query /fo LIST /v&#x27;
+  selection_sweep:
+    CommandLine|contains: &#x27;findstr&#x27;
+    CommandLine|contains|all: [&#x27;password&#x27;, &#x27;secret&#x27;]
+  condition: selection_parent and (selection_markers or selection_sweep)
+level: critical
+</code></pre></figure><figure class="lst" id="l6"><figcaption><span class="xn">Listing 6</span><span class="xc">proc_creation_win_iis_machinekey_discovery</span><span class="xl">Sigma</span><button type="button" class="copy">Copy</button></figcaption><pre><code># proc_creation_win_iis_machinekey_discovery (id f0378aa9-1727-4c8a-8170-e0a326f35c29)
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_parent:
+    ParentImage|endswith: &#x27;\w3wp.exe&#x27;
+  selection_key:
+    CommandLine|contains: [&#x27;AutoGenKeys&#x27;, &#x27;machineKey&#x27;, &#x27;validationKey&#x27;, &#x27;decryptionKey&#x27;, &#x27;aspnet_regiis&#x27;]
+  condition: selection_parent and selection_key
+level: critical
+</code></pre></figure><figure class="lst" id="l7"><figcaption><span class="xn">Listing 7</span><span class="xc">win_application_aspnet_viewstate_validation_failure</span><span class="xl">Sigma</span><button type="button" class="copy">Copy</button></figcaption><pre><code># win_application_aspnet_viewstate_validation_failure (id 8ba85929-4e9c-45a4-891b-41b03bd414f9)
+logsource:
+  product: windows
+  service: application
+detection:
+  selection:
+    Provider_Name|startswith: &#x27;ASP.NET&#x27;
+    EventID: 1316
+  condition: selection
+level: medium
+</code></pre></figure><h3 id="sa-2">Microsoft Sentinel and Defender XDR (KQL)</h3><p>NemesIIS exploit requests (Sentinel <code>W3CIISLog</code>):</p><figure class="lst" id="l8"><figcaption><span class="xn">Listing 8</span><span class="xc">NemesIIS exploit requests (Sentinel W3CIISLog)</span><span class="xl">KQL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>W3CIISLog
+| where TimeGenerated &gt; ago(30d)
+| extend Uri = strcat(csUriStem, &quot;?&quot;, csUriQuery)
+| where Uri matches regex @&quot;(?i)aspnet_webadmin|/winsxs/|shared\+sub\+new|#if\+p=0|sub\+r\(__ctrl\)|%e2%80%a8|%e2%80%9[cd]|%ef%bc%82|/\.{3,}/|/\((x|s)\(&quot;
+   or Uri matches regex &quot;[“”＂\u2028]&quot;
+| project TimeGenerated, Computer, sSiteName, cIP, csUserAgent, csMethod, scStatus, TimeTaken, scBytes, csBytes, Uri
+| order by TimeGenerated asc
+</code></pre></figure><p>Compile chain under the IIS worker (Defender XDR):</p><figure class="lst" id="l9"><figcaption><span class="xn">Listing 9</span><span class="xc">Compile chain under the IIS worker (Defender XDR)</span><span class="xl">KQL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>DeviceProcessEvents
+| where Timestamp &gt; ago(30d)
+| where InitiatingProcessFileName =~ &quot;w3wp.exe&quot; and FileName =~ &quot;vbc.exe&quot;
+| summarize CompilerRuns = count(), First = min(Timestamp), Last = max(Timestamp), AppPools = make_set(InitiatingProcessCommandLine, 5) by DeviceName, bin(Timestamp, 1h)
+| order by First asc
+</code></pre></figure><p>Post-exploitation and machineKey discovery (Defender XDR):</p><figure class="lst" id="l10"><figcaption><span class="xn">Listing 10</span><span class="xc">Post-exploitation and machineKey discovery (Defender XDR)</span><span class="xl">KQL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>let markers = dynamic([&quot;NEMESIIS&quot;, &quot;NMSS&quot;, @&quot;\Windows\Temp\o_&quot;, @&quot;\Windows\Temp\nmx_&quot;, @&quot;\Windows\Temp\nms&quot;, &quot;set /a&quot;, &quot;echo RCE:&quot;,
+    &quot;cmdkey /list&quot;, &quot;appcmd list apppool /text:*&quot;, &quot;APP_POOL_CONFIG&quot;, &quot;unattend.xml&quot;, &quot;schtasks /query /fo LIST /v&quot;,
+    &quot;AutoGenKeys&quot;, &quot;machineKey&quot;, &quot;validationKey&quot;, &quot;decryptionKey&quot;, &quot;aspnet_regiis&quot;]);
+DeviceProcessEvents
+| where Timestamp &gt; ago(30d)
+| where InitiatingProcessFileName =~ &quot;w3wp.exe&quot;
+| where ProcessCommandLine has_any (markers)
+    or (ProcessCommandLine has &quot;findstr&quot; and ProcessCommandLine has &quot;password&quot; and ProcessCommandLine has &quot;secret&quot;)
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine, InitiatingProcessCommandLine
+| order by Timestamp asc
+</code></pre></figure><p>IIS2Bleed staging followed by a leak response (Sentinel <code>W3CIISLog</code>):</p><figure class="lst" id="l11"><figcaption><span class="xn">Listing 11</span><span class="xc">IIS2Bleed staging followed by a leak response (Sentinel W3CIISLog)</span><span class="xl">KQL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>let staging = W3CIISLog
+    | where TimeGenerated &gt; ago(30d)
+    | where scStatus == &quot;404&quot; and csUriStem contains &quot;~&quot;
+    | project StageTime = TimeGenerated, Computer, cIP, StageUri = csUriStem;
+W3CIISLog
+| where TimeGenerated &gt; ago(30d)
+| where scStatus == &quot;206&quot; and scWin32Status == &quot;998&quot;
+| project LeakTime = TimeGenerated, Computer, cIP, LeakUri = csUriStem, scBytes
+| join kind=inner staging on Computer, cIP
+| where abs(datetime_diff(&quot;second&quot;, LeakTime, StageTime)) &lt;= 30
+| project LeakTime, Computer, cIP, StageUri, LeakUri, scBytes
+</code></pre></figure><p>ViewState validation failures (Sentinel <code>Event</code>):</p><figure class="lst" id="l12"><figcaption><span class="xn">Listing 12</span><span class="xc">ViewState validation failures (Sentinel Event)</span><span class="xl">KQL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>Event
+| where TimeGenerated &gt; ago(30d)
+| where EventLog == &quot;Application&quot; and EventID == 1316 and Source startswith &quot;ASP.NET&quot;
+| summarize Failures = count(), First = min(TimeGenerated), Last = max(TimeGenerated) by Computer, bin(TimeGenerated, 1h)
+| where Failures &gt;= 5
+</code></pre></figure><h3 id="sa-3">Splunk (SPL)</h3><figure class="lst" id="l13"><figcaption><span class="xn">Listing 13</span><span class="xc">Splunk (SPL)</span><span class="xl">SPL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>index=iis sourcetype=ms:iis:auto
+| eval uri=cs_uri_stem.&quot;?&quot;.cs_uri_query
+| regex uri=&quot;(?i)aspnet_webadmin|/winsxs/|shared\+sub\+new|#if\+p=0|sub\+r\(__ctrl\)|%e2%80%a8|%e2%80%9[cd]|%ef%bc%82|/\.{3,}/|/\((x|s)\(&quot;
+| table _time host s_sitename c_ip cs_User_Agent cs_method sc_status time_taken sc_bytes uri
+| sort _time
+</code></pre></figure><figure class="lst" id="l14"><figcaption><span class="xn">Listing 14</span><span class="xc">Splunk (SPL)</span><span class="xl">SPL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>index=sysmon EventCode=1 ParentImage=&quot;*\\w3wp.exe&quot;
+  (Image=&quot;*\\vbc.exe&quot; OR Image=&quot;*\\cmd.exe&quot; OR Image=&quot;*\\powershell.exe&quot; OR Image=&quot;*\\whoami.exe&quot; OR Image=&quot;*\\hostname.exe&quot;
+   OR Image=&quot;*\\certutil.exe&quot; OR Image=&quot;*\\reg.exe&quot; OR Image=&quot;*\\findstr.exe&quot; OR Image=&quot;*\\curl.exe&quot;)
+| bin _time span=1m
+| stats count values(Image) as images values(CommandLine) as commands by host _time
+| sort _time
+</code></pre></figure><figure class="lst" id="l15"><figcaption><span class="xn">Listing 15</span><span class="xc">Splunk (SPL)</span><span class="xl">SPL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>index=iis ((sc_status=404 cs_uri_stem=&quot;*~*&quot;) OR (sc_status=206 sc_win32_status=998))
+| transaction host c_ip maxspan=30s startswith=&quot;sc_status=404&quot; endswith=&quot;sc_status=206&quot;
+| table _time host c_ip cs_uri_stem sc_status sc_bytes duration
+</code></pre></figure><h3 id="sa-4">SentinelOne (PowerQuery)</h3><figure class="lst" id="l16"><figcaption><span class="xn">Listing 16</span><span class="xc">SentinelOne (PowerQuery)</span><span class="xl">PowerQuery</span><button type="button" class="copy">Copy</button></figcaption><pre><code>event.type = &#x27;Process Creation&#x27; and src.process.name = &#x27;w3wp.exe&#x27;
+  and tgt.process.name in (&#x27;vbc.exe&#x27;, &#x27;cmd.exe&#x27;, &#x27;powershell.exe&#x27;, &#x27;whoami.exe&#x27;, &#x27;hostname.exe&#x27;, &#x27;certutil.exe&#x27;, &#x27;reg.exe&#x27;, &#x27;findstr.exe&#x27;, &#x27;curl.exe&#x27;)
+| columns event.time, endpoint.name, src.process.user, tgt.process.name, tgt.process.cmdline
+| sort event.time
+</code></pre></figure><figure class="lst" id="l17"><figcaption><span class="xn">Listing 17</span><span class="xc">SentinelOne (PowerQuery)</span><span class="xl">PowerQuery</span><button type="button" class="copy">Copy</button></figcaption><pre><code>event.category = &#x27;file&#x27; and src.process.name = &#x27;w3wp.exe&#x27;
+  and tgt.file.path contains:anycase &#x27;Temporary ASP.NET Files&#x27;
+  and (tgt.file.path contains:anycase &#x27;.compiled&#x27; or tgt.file.path contains:anycase &#x27;App_Web_&#x27;)
+| columns event.time, endpoint.name, event.type, tgt.file.path, tgt.file.sha256
+| sort event.time
+</code></pre></figure><h3 id="sa-5">Cortex XDR (XQL)</h3><figure class="lst" id="l18"><figcaption><span class="xn">Listing 18</span><span class="xc">Cortex XDR (XQL)</span><span class="xl">XQL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>dataset = xdr_data
+| filter event_type = ENUM.PROCESS and event_sub_type = ENUM.PROCESS_START
+| filter lowercase(actor_process_image_name) = &quot;w3wp.exe&quot;
+| filter lowercase(action_process_image_name) in (&quot;vbc.exe&quot;, &quot;cmd.exe&quot;, &quot;powershell.exe&quot;, &quot;whoami.exe&quot;, &quot;hostname.exe&quot;, &quot;certutil.exe&quot;, &quot;reg.exe&quot;, &quot;findstr.exe&quot;, &quot;curl.exe&quot;)
+| fields _time, agent_hostname, actor_process_command_line, action_process_image_name, action_process_image_command_line
+| sort asc _time
+</code></pre></figure><figure class="lst" id="l19"><figcaption><span class="xn">Listing 19</span><span class="xc">Cortex XDR (XQL)</span><span class="xl">XQL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>dataset = xdr_data
+| filter event_type = ENUM.FILE
+| filter lowercase(actor_process_image_name) = &quot;w3wp.exe&quot;
+| filter action_file_path contains &quot;Temporary ASP.NET Files&quot; and (action_file_name contains &quot;.compiled&quot; or action_file_name contains &quot;App_Web_&quot;)
+| fields _time, agent_hostname, event_sub_type, action_file_path, action_file_sha256
+| sort asc _time
+</code></pre></figure><h3 id="sa-6">Elastic (ES|QL)</h3><figure class="lst" id="l20"><figcaption><span class="xn">Listing 20</span><span class="xc">Elastic (ES|QL)</span><span class="xl">ES|QL</span><button type="button" class="copy">Copy</button></figcaption><pre><code>FROM logs-iis.access-*
+| WHERE url.original RLIKE &quot;.*(aspnet_webadmin|WinSxS|Shared\\+Sub\\+New|Sub\\+R\\(__ctrl\\)|%E2%80%A8|%E2%80%9C|%E2%80%9D).*&quot;
+| KEEP @timestamp, host.name, source.ip, user_agent.original, http.request.method, http.response.status_code, url.original
+| SORT @timestamp
+</code></pre></figure><aside class="mg"><span class="mg-s"><a href="https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection">Elastic</a></span></aside><p>For IIS2Bleed in Elastic, use the published rule "Potential IIS HTTP.sys Memory Disclosure via iis2bleed" and its Range-header hunt (<a href="https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection">Elastic</a>).</p><h3 id="sa-7">Read-only host sweep (PowerShell)</h3><p>Finds exploit <code>.compiled</code> records and orphaned payload DLLs in every framework cache, the identity-profile caches and any <code>tempDirectory</code> set in the machine-level <code>web.config</code>. Not yet run on a live Windows host; test it on a lab server first.</p><figure class="lst" id="l21"><figcaption><span class="xn">Listing 21</span><span class="xc">Read-only host sweep (PowerShell)</span><span class="xl">PowerShell</span><button type="button" class="copy">Copy</button></figcaption><pre><code>$roots = @(Resolve-Path &quot;$env:windir\Microsoft.NET\Framework*\v*\Temporary ASP.NET Files&quot;, &quot;$env:SystemDrive\Users\*\AppData\Local\Temp\Temporary ASP.NET Files&quot; -EA SilentlyContinue | % ProviderPath)
+$roots += @(Select-String -Path &quot;$env:windir\Microsoft.NET\Framework*\v*\Config\web.config&quot; -Pattern &#x27;tempDirectory\s*=\s*&quot;([^&quot;]+)&quot;&#x27; -EA SilentlyContinue | % { $_.Matches[0].Groups[1].Value } | ? { Test-Path $_ })
+$refs = @{}
+foreach ($f in Get-ChildItem $roots -Recurse -Force -Filter *.compiled -EA SilentlyContinue) {
+  $x = Get-Content -LiteralPath $f.FullName -Raw
+  $asm = ([regex]&#x27;assembly=&quot;([^&quot;]+)&quot;&#x27;).Match($x).Groups[1].Value; if ($asm) { $refs[&quot;$($f.DirectoryName)\$asm.dll&quot;.ToLower()] = 1 }
+  $vp = [Net.WebUtility]::HtmlDecode(([regex]&#x27;virtualPath=&quot;([^&quot;]*)&quot;&#x27;).Match($x).Groups[1].Value)
+  if ($vp -match &#x27;WinSxS|aspnet_webadmin|/\.\.\./|Sub\s+New|#If|#Const&#x27;) { [pscustomobject]@{ Kind=&#x27;EXPLOIT-RECORD&#x27;; When=$f.LastWriteTimeUtc; Path=$f.FullName; Payload=$vp } }
+}
+foreach ($d in Get-ChildItem $roots -Recurse -Force -Filter &#x27;App_Web_*.dll&#x27; -EA SilentlyContinue) {
+  if ($refs.ContainsKey($d.FullName.ToLower())) { continue }
+  $u = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes($d.FullName))
+  if ($u -match &#x27;aspnet_webadmin|WinSxS&#x27;) { [pscustomobject]@{ Kind=&#x27;ORPHAN-PAYLOAD-DLL&#x27;; When=$d.LastWriteTimeUtc; Path=$d.FullName; Payload=&#x27;(record deleted)&#x27; } }
+}
+</code></pre></figure></section><section id="sb" class="sec"><h2><span class="n">Appendix B</span><span class="t">YARA rules</span></h2><p>Five YARA rules find NemesIIS compile records, payload DLLs (including orphans whose record was deleted) and tool output files. They compiled cleanly with yara-python 4.5.4 and matched every synthetic positive with no hits on the benign controls:</p><figure class="tbl" id="t21"><figcaption><span class="xn">Table 21</span><span class="xc">YARA rules</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Test sample</th>
+<th>Rules matched</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exploit <code>.compiled</code> record with a <code>WScript.Shell</code> payload</td>
+<td><code>NemesIIS_Compiled_Record_Exploit_Path</code>, <code>NemesIIS_Compiled_Record_Shell_Or_Loader</code></td>
+</tr>
+<tr>
+<td>Key-theft <code>.compiled</code> record using <code>HttpRuntime.Cache</code></td>
+<td><code>NemesIIS_Compiled_Record_Exploit_Path</code>, <code>NemesIIS_Compiled_Record_Shell_Or_Loader</code></td>
+</tr>
+<tr>
+<td>Payload DLL with a UTF-16 WinSxS page path and shell capability</td>
+<td><code>NemesIIS_Payload_DLL_WinSxS_Page</code>, <code>NemesIIS_Payload_DLL_Capability</code></td>
+</tr>
+<tr>
+<td>Orphaned in-process payload DLL compiled from the .NET 3.5 admin page</td>
+<td><code>NemesIIS_Payload_DLL_WinSxS_Page</code></td>
+</tr>
+<tr>
+<td>Temp output file with <code>NEMESIIS</code> section markers</td>
+<td><code>NemesIIS_Tool_Output_Markers</code></td>
+</tr>
+<tr>
+<td>Benign <code>.compiled</code> record, benign page DLL, benign text</td>
+<td>none</td>
+</tr>
+</tbody>
+</table></div></figure><p>The samples reproduce the artifact formats I saw; they are not original evidence. Run the rules against your own known-good caches before alerting on them.</p><figure class="lst" id="l22"><figcaption><span class="xn">Listing 22</span><span class="xc">YARA rules</span><span class="xl">YARA</span><button type="button" class="copy">Copy</button></figcaption><pre><code>/*
+  NemesIIS (CVE-2026-142748) artifact rules
+  Scope: ASP.NET compile cache (Temporary ASP.NET Files), web roots, temp folders.
+  Validated against synthetic reconstructions of the artifact formats, not against original evidence.
+*/
+
+rule NemesIIS_Compiled_Record_Exploit_Path
+{
+    meta:
+        description = &quot;ASP.NET .compiled record whose virtualPath holds the NemesIIS WinSxS target or injected VB.NET&quot;
+        cve = &quot;CVE-2026-142748&quot;
+        confidence = &quot;high&quot;
+        scope = &quot;*.compiled under Temporary ASP.NET Files&quot;
+    strings:
+        $hdr  = &quot;&lt;preserve&quot; ascii
+        $vp   = &quot;virtualPath=\&quot;&quot; ascii
+        $t1   = &quot;aspnet_webadmin&quot; ascii nocase
+        $t2   = &quot;/Windows/WinSxS/&quot; ascii nocase
+        $i1   = &quot;Shared Sub New&quot; ascii nocase
+        $i2   = &quot;#If P=0&quot; ascii nocase
+        $i3   = &quot;#Const P=1&quot; ascii nocase
+        $i4   = &quot;Sub R(__ctrl)&quot; ascii nocase
+        $i5   = &quot;/.../&quot; ascii
+    condition:
+        filesize &lt; 128KB and $hdr and $vp and (any of ($t*) or 2 of ($i*))
+}
+
+rule NemesIIS_Compiled_Record_Shell_Or_Loader
+{
+    meta:
+        description = &quot;.compiled record for a NemesIIS payload that starts a process, runs a request-supplied command, or reads machineKey material&quot;
+        cve = &quot;CVE-2026-142748&quot;
+        confidence = &quot;high&quot;
+    strings:
+        $hdr = &quot;&lt;preserve&quot; ascii
+        $t1  = &quot;aspnet_webadmin&quot; ascii nocase
+        $p1  = &quot;WScript.Shell&quot; ascii nocase
+        $p2  = &quot;ProcessStartInfo&quot; ascii nocase
+        $p3  = &quot;RedirectStandardOutput&quot; ascii nocase
+        $p4  = &quot;Request(&amp;quot;c&amp;quot;)&quot; ascii nocase
+        $p5  = &quot;Request(\&quot;c\&quot;)&quot; ascii nocase
+        $k1  = &quot;machineKey&quot; ascii nocase
+        $k2  = &quot;AutoGenKeys&quot; ascii nocase
+        $k3  = &quot;s_autogenKeys&quot; ascii nocase
+        $k4  = &quot;ConnectionStrings&quot; ascii nocase
+        $k5  = &quot;HttpRuntime.Cache&quot; ascii nocase
+    condition:
+        filesize &lt; 128KB and $hdr and $t1 and any of ($p*, $k*)
+}
+
+rule NemesIIS_Payload_DLL_WinSxS_Page
+{
+    meta:
+        description = &quot;App_Web page assembly compiled from the WinSxS Web Site Administration Tool page; the page path is stored as a UTF-16 user string. Matches payload DLLs whose .compiled record was deleted.&quot;
+        cve = &quot;CVE-2026-142748&quot;
+        confidence = &quot;high&quot;
+        scope = &quot;App_Web_*.dll under Temporary ASP.NET Files&quot;
+    strings:
+        $asp  = &quot;ASP.default_aspx&quot; ascii wide
+        $sw   = &quot;System.Web&quot; ascii
+        $w1   = &quot;aspnet_webadmin&quot; wide nocase
+        $w2   = &quot;WinSxS&quot; wide nocase
+        $ctl  = &quot;__ctrl&quot; ascii
+    condition:
+        uint16(0) == 0x5A4D and filesize &lt; 4MB and $sw and ($w1 or ($w2 and ($asp or $ctl)))
+}
+
+rule NemesIIS_Payload_DLL_Capability
+{
+    meta:
+        description = &quot;NemesIIS payload DLL with process, loader or key-theft capability (use with NemesIIS_Payload_DLL_WinSxS_Page)&quot;
+        cve = &quot;CVE-2026-142748&quot;
+        confidence = &quot;high&quot;
+    strings:
+        $w1 = &quot;aspnet_webadmin&quot; wide nocase
+        $c1 = &quot;WScript.Shell&quot; wide nocase
+        $c2 = &quot;ProcessStartInfo&quot; ascii
+        $c3 = &quot;RedirectStandardOutput&quot; ascii
+        $c4 = &quot;MachineKeySection&quot; ascii
+        $c5 = &quot;AutoGenKeys&quot; wide nocase
+        $c6 = &quot;ConnectionStrings&quot; ascii
+        $c7 = &quot;NEMESIIS&quot; wide nocase
+    condition:
+        uint16(0) == 0x5A4D and filesize &lt; 4MB and $w1 and any of ($c*)
+}
+
+rule NemesIIS_Tool_Output_Markers
+{
+    meta:
+        description = &quot;Text output or scripts carrying NemesIIS tool markers (temp-folder output files, web-root drops, response captures)&quot;
+        cve = &quot;CVE-2026-142748&quot;
+        confidence = &quot;high&quot;
+        reference = &quot;https://sophos.com/en-us/blog/nemesiis-exploitation-targets-asp-net-machine-keys&quot;
+    strings:
+        $m1 = &quot;NEMESIIS-RCE:&quot; ascii wide nocase
+        $m2 = &quot;NEMESIIS-CMD-BEGIN&quot; ascii wide nocase
+        $m3 = &quot;NEMESIIS-CMD-END&quot; ascii wide nocase
+        $m4 = &quot;__NEMESIIS_DONE__&quot; ascii wide nocase
+        $m5 = &quot;NEMESIIS-END&quot; ascii wide nocase
+        $m6 = &quot;NEMESIISEND9F3A&quot; ascii wide nocase
+        $m7 = &quot;ENDNMSS&quot; ascii wide
+        $m8 = /NEMESIIS[A-Za-z0-9]{5}0[0-3]/ ascii wide
+    condition:
+        filesize &lt; 10MB and any of them
+}
+</code></pre></figure></section><section id="sc" class="sec"><h2><span class="n">Appendix C</span><span class="t">Indicators of compromise</span></h2><p>The full indicator set has 297 entries: 68 from the five cases and the rest consolidated from public reporting, each with its source and a fidelity rating. It ships as <code>NemesIIS-IIS2Bleed-IOCs.csv</code> with columns <code>category, type, indicator, context, source, fidelity</code>. The tables below list the indicators I observed first-hand.</p><p>Fidelity: <strong>high</strong> means seen only in exploitation; <strong>medium</strong> needs context; <strong>low</strong> is common in benign traffic and is useful only alongside other evidence; <strong>context</strong> is an environmental fact, not an alert. Source IPs are mostly VPS, VPN and cloud addresses that rotate; block them, but do not treat their absence as a clean result.</p><h3 id="sc-1">Source addresses with confirmed or attempted execution</h3><figure class="tbl w2" id="t22"><figcaption><span class="xn">Table 22</span><span class="xc">Source addresses with confirmed or attempted execution</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>IP address</th>
+<th>Case</th>
+<th>Activity</th>
+<th>Fidelity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>38.75.137.171</code></td>
+<td>A</td>
+<td><code>whoami</code> / <code>set /a</code> probe; compiled on x86 and amd64. Also on Rapid7's actor list.</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>27.130.115.161</code></td>
+<td>B</td>
+<td><code>NemesIIS-Scan/1.0</code> header-marker probe; executed</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>165.154.254.133</code></td>
+<td>B</td>
+<td>Hostname-disclosure probe; executed</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>130.94.20.53</code></td>
+<td>E</td>
+<td>Command shell: commands in POST parameter <code>c</code>, output in an <code>X</code> header</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>162.33.179.204</code></td>
+<td>E</td>
+<td><code>whoami</code> to <code>C:\Windows\Temp\nms&lt;6 digits&gt;.txt</code>, then read back</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>165.154.207.121</code></td>
+<td>E</td>
+<td>Connection-string and app-path theft</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>172.245.89.35</code></td>
+<td>E</td>
+<td>machineKey theft with a test encoding</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>107.174.228.78</code></td>
+<td>E</td>
+<td>Confirmed code execution</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>34.146.17.83</code></td>
+<td>E</td>
+<td><code>PWNED-</code> + <code>whoami</code> check</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>34.128.98.223</code></td>
+<td>E</td>
+<td><code>PWNED-</code> + <code>whoami</code> check</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>209.50.163.127</code></td>
+<td>E</td>
+<td>Confirmed code execution</td>
+<td>High</td>
+</tr>
+</tbody>
+</table></div></figure><p>Cases C and D sat behind proxies that were not logging the client address, so their sources are not in this table.</p><h3 id="sc-2">User agents</h3><figure class="tbl w2" id="t23"><figcaption><span class="xn">Table 23</span><span class="xc">User agents</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>User agent</th>
+<th>Case</th>
+<th>Use</th>
+<th>Fidelity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nemesiis-cve-2026-142748-weaponized</code></td>
+<td>C</td>
+<td>18-command automated recon</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>nemesiis-cve-2026-142748-scanner</code></td>
+<td>D</td>
+<td>Split-string hostname probe</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>Mozilla/5.0 (Windows NT 10.0; Win64; x64) NemesIIS-Scan/1.0</code></td>
+<td>B</td>
+<td>Self-identifying scanner</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:137.0) Gecko/20100101 Firefox/137.0</code></td>
+<td>A, D</td>
+<td><code>whoami</code> / <code>set /a</code> tool</td>
+<td>Low</td>
+</tr>
+<tr>
+<td><code>Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36</code></td>
+<td>C</td>
+<td>machineKey theft tool</td>
+<td>Low</td>
+</tr>
+<tr>
+<td><code>Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36</code></td>
+<td>B</td>
+<td>Hostname-disclosure probe; an ordinary current Chrome string</td>
+<td>Low</td>
+</tr>
+<tr>
+<td><code>Mozilla/5.0</code> (bare)</td>
+<td>C, D</td>
+<td><code>WScript.Shell</code> hostname probe into <code>X-Cmd</code></td>
+<td>Low</td>
+</tr>
+<tr>
+<td>(none)</td>
+<td>D</td>
+<td>24-request POST loader</td>
+<td>Medium</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="sc-3">Headers and markers</h3><figure class="tbl w2" id="t24"><figcaption><span class="xn">Table 24</span><span class="xc">Headers and markers</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Indicator</th>
+<th>Case</th>
+<th>Meaning</th>
+<th>Fidelity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>X-Marker: hackedhacked</code></td>
+<td>C, E</td>
+<td>Execution check; the value in Searchlight's demonstration</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>X-Marker: pwned</code>, <code>PWNED-&lt;whoami&gt;</code></td>
+<td>C, E</td>
+<td>Execution check</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>X: hk,&lt;host&gt;,&lt;OS version&gt;</code></td>
+<td>C</td>
+<td>Fingerprint from the key-theft tool</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>X-Cmd</code></td>
+<td>C, D</td>
+<td>Command output header</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>X-Instance-Id</code></td>
+<td>D</td>
+<td>Hostname output from the slow-POST tool</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>X-NT</code></td>
+<td>D</td>
+<td>Request header of the scanner that echoes <code>NEMESIIS-RCE:</code></td>
+<td>Medium</td>
+</tr>
+<tr>
+<td><code>XN</code> with a short random value</td>
+<td>E</td>
+<td>Header set alongside <code>NEMESIIS-RCE:&lt;server&gt;</code> in the body</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td><code>NEMESIIS-RCE:</code></td>
+<td>D, E</td>
+<td>Execution marker in the response body</td>
+<td>High</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="sc-4">Request patterns (regular expressions, applied to the decoded URL)</h3><figure class="tbl" id="t25"><figcaption><span class="xn">Table 25</span><span class="xc">Request patterns (regular expressions, applied to the decoded URL)</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Pattern</th>
+<th>Meaning</th>
+<th>Fidelity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>^/:[\x22\u201C\u201D\uFF02],1\)</code></td>
+<td>Exploit path prefix: colon, quote (straight, curly or fullwidth), <code>,1)</code></td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>Shared[+\s]Sub[+\s]New</code></td>
+<td>Injected static constructor</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>Sub[+\s]R\(__ctrl\)</code></td>
+<td>Wrapper that absorbs the original page code</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>#If[+\s]P=0|#Const[+\s]P=1</code></td>
+<td>Preprocessor wrapper</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>(/\.{3,}){3,}</code></td>
+<td>Repeated multi-dot traversal</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>WinSxS[/\\][^/\\]*aspnet_webadmin</code></td>
+<td>Admin-page compile target</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>CreateObject\([^)]*WScript\.Shell</code></td>
+<td>Shell payload</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>WScript\.Shell[^)]*\.Run\(Request\(</code></td>
+<td>Fire-and-forget loader; command not logged</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>ProcessStartInfo|Diagnostics\.Process</code></td>
+<td>Process-start payload with redirected output</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>s_autogenKeys|GetSection\([^)]*machineKey|AppDomainAppVirtualPath</code></td>
+<td>Key and configuration theft</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>\x22/\x22\.Substring\(0,0\)|ChrW\((34|42|47|92)\)</code></td>
+<td>Runtime-built quotes and slashes</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>HttpRuntime.Cache</code></td>
+<td>Stateful multi-request tooling</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td><code>[\uFF08\uFF09\uFF02\uFF0B]</code></td>
+<td>Fullwidth punctuation for WAF evasion</td>
+<td>Medium</td>
+</tr>
+<tr>
+<td><code>%E2%80%A8</code>, or <code>â€</code> in mis-decoded logs</td>
+<td>Encoded or mangled U+2028 and curly quotes</td>
+<td>Medium</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="sc-5">WinSxS target folders</h3><p>All begin <code>&lt;arch&gt;_netfx4-aspnet_webadmin_b03f5f7f11d50a3a_</code> unless noted. They are context, not alerts: they identify which build a tool tried and which one resolved.</p><figure class="tbl" id="t26"><figcaption><span class="xn">Table 26</span><span class="xc">WinSxS target folders</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Version suffix</th>
+<th>Case</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>4.0.15806.0_none_ef6ed2fb18694515</code> (x86), <code>…_a7c19c2403ed1c0f</code> (amd64)</td>
+<td>C</td>
+<td>Worked for the key-theft tool</td>
+</tr>
+<tr>
+<td><code>4.0.14305.0_none_fcbb17e70d035e22</code> (x86), <code>…_b50de10ff887351c</code> (amd64)</td>
+<td>C</td>
+<td>Tried first by the key-theft tool; 404</td>
+</tr>
+<tr>
+<td><code>4.0.15920.100_none_e62aa92153a1f37b</code></td>
+<td>C</td>
+<td>Public PoC default; 404</td>
+</tr>
+<tr>
+<td><code>4.0.15744.161_none_e43af07bbe6f8f08</code>, and the <code>wizard</code> variant</td>
+<td>Scanner lists</td>
+<td>Scanner targets</td>
+</tr>
+<tr>
+<td><code>4.0.15840.3_none_ef68d661186ea5c4</code></td>
+<td>Scanner lists</td>
+<td>Scanner target</td>
+</tr>
+<tr>
+<td><code>4.0.15552.17062</code>, <code>4.0.14320.17035</code></td>
+<td>D</td>
+<td>Resolved on Windows Server 2016</td>
+</tr>
+<tr>
+<td><code>netfx-aspnet_webadmin_…_10.0.14393.0</code> (x86 and amd64)</td>
+<td>D</td>
+<td>.NET 3.5 copy of the page; compiles under <code>v2.0.50727</code></td>
+</tr>
+<tr>
+<td><code>4.0.15713.0</code></td>
+<td>D</td>
+<td>Targeted by the failed loader; not present</td>
+</tr>
+<tr>
+<td><code>4.0.9696.16561</code></td>
+<td>E</td>
+<td>Resolved on a likely Server 2012 R2-era host</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="sc-6">Host artifacts and files</h3><figure class="tbl" id="t27"><figcaption><span class="xn">Table 27</span><span class="xc">Host artifacts and files</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>Indicator</th>
+<th>Meaning</th>
+<th>Fidelity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>&lt;page&gt;.aspx.&lt;hash&gt;.compiled</code> whose <code>virtualPath</code> contains <code>WinSxS</code>, <code>aspnet_webadmin</code>, <code>/.../</code>, <code>Sub New</code>, <code>#If</code> or <code>#Const</code></td>
+<td>Exploit record with the full payload source</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>App_Web_&lt;page&gt;.aspx.&lt;hash&gt;.&lt;random&gt;.dll</code> with a UTF-16 <code>aspnet_webadmin</code> string</td>
+<td>Payload DLL, including orphans</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>w3wp.exe</code> writing <code>App_Web_default.aspx.*.vb</code> or <code>App_Web_wizard.aspx.*.vb</code></td>
+<td>Transient generated source, deleted within about a second</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>w3wp.exe</code> → <code>vbc.exe</code>, usually twice within a second</td>
+<td>Compile chain; a failed batch compile then a single-page compile</td>
+<td>High</td>
+</tr>
+<tr>
+<td>8-hex-character VB comment token in both the URL and the <code>.compiled</code> file</td>
+<td>Links each log line to its artifact</td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>C:\Windows\Temp\nms&lt;6 digits&gt;.txt</code></td>
+<td><code>whoami</code> output read back by <code>162.33.179.204</code></td>
+<td>High</td>
+</tr>
+<tr>
+<td><code>findstr /si</code> for <code>password</code>, <code>secret</code> and <code>api</code> across <code>C:\ProgramData\*.config</code> and <code>*.json</code> under <code>w3wp.exe</code></td>
+<td>Credential sweep (Case C)</td>
+<td>High</td>
+</tr>
+</tbody>
+</table></div></figure><h3 id="sc-7">File hashes (SHA-256)</h3><p>These are payload DLLs from Cases A and B. Each compile produces a unique file, so they will not match on other servers; use them to recognize evidence already collected and for structural comparison.</p><figure class="tbl" id="t28"><figcaption><span class="xn">Table 28</span><span class="xc">File hashes (SHA-256)</span></figcaption><div class="scroll"><table>
+<thead>
+<tr>
+<th>SHA-256</th>
+<th>Case</th>
+<th>Payload</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>18376bcd64c85aa8d8e276b3bad336a233fdd98bb702f899d0133836234bca81</code></td>
+<td>A</td>
+<td><code>cmd /c whoami</code> probe</td>
+</tr>
+<tr>
+<td><code>cbd6f868a63ea1a308f6c02bad3c3213621b3d3c96fa5ef0ea131528ae09431c</code></td>
+<td>A</td>
+<td><code>cmd /c whoami</code> probe</td>
+</tr>
+<tr>
+<td><code>4cbc1df4ca31997e6094c31e2c07642d77f38752d06f5beacab1721dd282b77e</code></td>
+<td>B</td>
+<td>Hostname-disclosure probe</td>
+</tr>
+</tbody>
+</table></div></figure></section></div></div></div>
+<div class="view noprint" id="exhibits" data-view="exhibits"><div class="xcols"><div class="xlist"><div class="seg" role="group" aria-label="Kind of exhibit"><button type="button" data-f="all" aria-pressed="true">All 52</button><button type="button" data-f="tbl" aria-pressed="false">Tables 28</button><button type="button" data-f="fig" aria-pressed="false">Figures 2</button><button type="button" data-f="lst" aria-pressed="false">Listings 22</button></div><ol id="xrows"><li><button type="button" class="ex" data-ex="t1" data-kind="tbl"><span class="xn">Table 1</span><span class="xc">Executive summary</span><span class="xs">Section 1</span></button></li><li><button type="button" class="ex" data-ex="t2" data-kind="tbl"><span class="xn">Table 2</span><span class="xc">Evidence I worked from</span><span class="xs">Section 2</span></button></li><li><button type="button" class="ex" data-ex="t3" data-kind="tbl"><span class="xn">Table 3</span><span class="xc">The machineKey</span><span class="xs">Section 4</span></button></li><li><button type="button" class="ex" data-ex="t4" data-kind="tbl"><span class="xn">Table 4</span><span class="xc">The four stages</span><span class="xs">Section 5</span></button></li><li><button type="button" class="ex" data-ex="t5" data-kind="tbl"><span class="xn">Table 5</span><span class="xc">Fix and verification</span><span class="xs">Section 5</span></button></li><li><button type="button" class="ex" data-ex="t6" data-kind="tbl"><span class="xn">Table 6</span><span class="xc">Conditions</span><span class="xs">Section 6</span></button></li><li><button type="button" class="ex" data-ex="t7" data-kind="tbl"><span class="xn">Table 7</span><span class="xc">Tools I observed</span><span class="xs">Section 7</span></button></li><li><button type="button" class="ex" data-ex="t8" data-kind="tbl"><span class="xn">Table 8</span><span class="xc">Case C: recon, credential collection and machineKey theft on a public-facing portal</span><span class="xs">Section 8</span></button></li><li><button type="button" class="ex" data-ex="t9" data-kind="tbl"><span class="xn">Table 9</span><span class="xc">Case D: six probes, a loader that failed, and the .NET 3.5 target</span><span class="xs">Section 8</span></button></li><li><button type="button" class="ex" data-ex="t10" data-kind="tbl"><span class="xn">Table 10</span><span class="xc">Case E: several actors, and a host with no published update</span><span class="xs">Section 8</span></button></li><li><button type="button" class="ex" data-ex="t11" data-kind="tbl"><span class="xn">Table 11</span><span class="xc">The .compiled file</span><span class="xs">Section 9</span></button></li><li><button type="button" class="ex" data-ex="t12" data-kind="tbl"><span class="xn">Table 12</span><span class="xc">Payload families</span><span class="xs">Section 9</span></button></li><li><button type="button" class="ex" data-ex="f1" data-kind="fig"><span class="xn">Figure 1</span><span class="xc">Two routes to the machineKey</span><span class="xs">Section 10</span></button></li><li><button type="button" class="ex" data-ex="t13" data-kind="tbl"><span class="xn">Table 13</span><span class="xc">Which exploit can steal which key</span><span class="xs">Section 10</span></button></li><li><button type="button" class="ex" data-ex="t14" data-kind="tbl"><span class="xn">Table 14</span><span class="xc">Reading the key type from response sizes</span><span class="xs">Section 10</span></button></li><li><button type="button" class="ex" data-ex="t15" data-kind="tbl"><span class="xn">Table 15</span><span class="xc">Artifact map</span><span class="xs">Section 11</span></button></li><li><button type="button" class="ex" data-ex="t16" data-kind="tbl"><span class="xn">Table 16</span><span class="xc">Deciding whether a request executed</span><span class="xs">Section 11</span></button></li><li><button type="button" class="ex" data-ex="t17" data-kind="tbl"><span class="xn">Table 17</span><span class="xc">Which signal catches which payload</span><span class="xs">Section 12</span></button></li><li><button type="button" class="ex" data-ex="f2" data-kind="fig"><span class="xn">Figure 2</span><span class="xc">The three questions that place a server in a response tier</span><span class="xs">Section 13</span></button></li><li><button type="button" class="ex" data-ex="t18" data-kind="tbl"><span class="xn">Table 18</span><span class="xc">Tiers</span><span class="xs">Section 13</span></button></li><li><button type="button" class="ex" data-ex="t19" data-kind="tbl"><span class="xn">Table 19</span><span class="xc">Telling it apart from NemesIIS in logs</span><span class="xs">Section 14</span></button></li><li><button type="button" class="ex" data-ex="t20" data-kind="tbl"><span class="xn">Table 20</span><span class="xc">Sigma rules</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l1" data-kind="lst"><span class="xn">Listing 1</span><span class="xc">web_iis_nemesiis_exploit_request</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l2" data-kind="lst"><span class="xn">Listing 2</span><span class="xc">web_iis_nemesiis_cookieless_traversal</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l3" data-kind="lst"><span class="xn">Listing 3</span><span class="xc">web_iis2bleed_shortname_staging</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l4" data-kind="lst"><span class="xn">Listing 4</span><span class="xc">proc_creation_win_iis_worker_spawns_vb_compiler</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l5" data-kind="lst"><span class="xn">Listing 5</span><span class="xc">proc_creation_win_iis_nemesiis_post_exploitation</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l6" data-kind="lst"><span class="xn">Listing 6</span><span class="xc">proc_creation_win_iis_machinekey_discovery</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l7" data-kind="lst"><span class="xn">Listing 7</span><span class="xc">win_application_aspnet_viewstate_validation_failure</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l8" data-kind="lst"><span class="xn">Listing 8</span><span class="xc">NemesIIS exploit requests (Sentinel W3CIISLog)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l9" data-kind="lst"><span class="xn">Listing 9</span><span class="xc">Compile chain under the IIS worker (Defender XDR)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l10" data-kind="lst"><span class="xn">Listing 10</span><span class="xc">Post-exploitation and machineKey discovery (Defender XDR)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l11" data-kind="lst"><span class="xn">Listing 11</span><span class="xc">IIS2Bleed staging followed by a leak response (Sentinel W3CIISLog)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l12" data-kind="lst"><span class="xn">Listing 12</span><span class="xc">ViewState validation failures (Sentinel Event)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l13" data-kind="lst"><span class="xn">Listing 13</span><span class="xc">Splunk (SPL)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l14" data-kind="lst"><span class="xn">Listing 14</span><span class="xc">Splunk (SPL)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l15" data-kind="lst"><span class="xn">Listing 15</span><span class="xc">Splunk (SPL)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l16" data-kind="lst"><span class="xn">Listing 16</span><span class="xc">SentinelOne (PowerQuery)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l17" data-kind="lst"><span class="xn">Listing 17</span><span class="xc">SentinelOne (PowerQuery)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l18" data-kind="lst"><span class="xn">Listing 18</span><span class="xc">Cortex XDR (XQL)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l19" data-kind="lst"><span class="xn">Listing 19</span><span class="xc">Cortex XDR (XQL)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l20" data-kind="lst"><span class="xn">Listing 20</span><span class="xc">Elastic (ES|QL)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="l21" data-kind="lst"><span class="xn">Listing 21</span><span class="xc">Read-only host sweep (PowerShell)</span><span class="xs">Appendix A</span></button></li><li><button type="button" class="ex" data-ex="t21" data-kind="tbl"><span class="xn">Table 21</span><span class="xc">YARA rules</span><span class="xs">Appendix B</span></button></li><li><button type="button" class="ex" data-ex="l22" data-kind="lst"><span class="xn">Listing 22</span><span class="xc">YARA rules</span><span class="xs">Appendix B</span></button></li><li><button type="button" class="ex" data-ex="t22" data-kind="tbl"><span class="xn">Table 22</span><span class="xc">Source addresses with confirmed or attempted execution</span><span class="xs">Appendix C</span></button></li><li><button type="button" class="ex" data-ex="t23" data-kind="tbl"><span class="xn">Table 23</span><span class="xc">User agents</span><span class="xs">Appendix C</span></button></li><li><button type="button" class="ex" data-ex="t24" data-kind="tbl"><span class="xn">Table 24</span><span class="xc">Headers and markers</span><span class="xs">Appendix C</span></button></li><li><button type="button" class="ex" data-ex="t25" data-kind="tbl"><span class="xn">Table 25</span><span class="xc">Request patterns (regular expressions, applied to the decoded URL)</span><span class="xs">Appendix C</span></button></li><li><button type="button" class="ex" data-ex="t26" data-kind="tbl"><span class="xn">Table 26</span><span class="xc">WinSxS target folders</span><span class="xs">Appendix C</span></button></li><li><button type="button" class="ex" data-ex="t27" data-kind="tbl"><span class="xn">Table 27</span><span class="xc">Host artifacts and files</span><span class="xs">Appendix C</span></button></li><li><button type="button" class="ex" data-ex="t28" data-kind="tbl"><span class="xn">Table 28</span><span class="xc">File hashes (SHA-256)</span><span class="xs">Appendix C</span></button></li></ol></div>
+<div class="xview" id="xview" aria-live="polite"><p class="hint">Select a row to show that table, figure or listing here.</p></div></div></div>
+<div class="view" id="references" data-view="references"><div class="prose solo"><section id="sr" class="sec"><h2><span class="t">References</span></h2><p>All pages were retrieved between December 9 and 11, 2026. Vendor claims are those vendors' own telemetry and were not independently verified.</p><h3 id="sr-1">Reviewed in full</h3><ol>
+<li>VulnCheck, <a href="https://www.vulncheck.com/blog/cve-2026-142748-nemesiis">CVE-2026-142748: Microsoft .NET Framework RCE Analysis</a></li>
+<li>Picus Security, <a href="https://www.picussecurity.com/resource/blog/cve-2026-142748-nemesiis-asp-net-unauthenticated-rce-explained">CVE-2026-142748: NemesIIS ASP.NET Unauthenticated RCE Explained</a></li>
+<li>Huntress, <a href="https://huntress.com/blog/nemesiis-exploitation-iis-aspnet">Exploitation of NemesIIS (CVE-2026-142748) Targets IIS Servers Running ASP.NET</a></li>
+<li>Sophos, <a href="https://sophos.com/en-us/blog/nemesiis-exploitation-targets-asp-net-machine-keys">NemesIIS (CVE-2026-142748) exploitation targets ASP.NET machine keys</a></li>
+<li>Field Effect, <a href="https://fieldeffect.com/blog/mass-exploitation-nemesiis-cve-2026-142748">Mass exploitation of NemesIIS (CVE-2026-142748) against IIS servers</a></li>
+<li>Rapid7, <a href="https://rapid7.com/blog/post/etr-nemesiis-cve-2026-142748-critical-unauthenticated-remote-code-execution-in-microsoft-net-framework">NemesIIS (CVE-2026-142748): Critical Unauthenticated Remote Code Execution in Microsoft .NET Framework</a></li>
+<li>Wiz, <a href="https://wiz.io/blog/cve-2026-142748-asp-net-framework-remote-code-execution-vulnerability">NemesIIS: Critical ASP.NET Remote Code Execution Vulnerability (CVE-2026-142748)</a></li>
+<li>SentinelOne, <a href="https://www.sentinelone.com/blog/detecting-nemesiis-flaw-how-sentinelone-protects-against-unauthenticated-requests-running-code-on-iis-servers/">Detecting the NemesIIS flaw</a></li>
+<li>Elastic Security Labs, <a href="https://www.elastic.co/security-labs/threat-command/nemesiis-iis2bleed-detection">When the web shell never lands: Detecting NemesIIS and iis2bleed</a></li>
+<li>Cloud Security Alliance, <a href="https://labs.cloudsecurityalliance.org/wp-content/uploads/2026/12/CSA_research_note_nemesiis_iis2bleed_aspnet_rce_20261209-csa-styled.pdf">NemesIIS and IIS2Bleed: Twin IIS Flaws Demand Emergency Patching</a> (AI-assisted, not CSA-reviewed, per its own disclaimer)</li>
+<li>Cloudflare Radar, <a href="https://radar.cloudflare.com/zero-wire/iis2bleed-http-sys-over-read">iis2bleed: HTTP.sys over-read</a></li>
+<li>BleepingComputer, <a href="https://bleepingcomputer.com/news/security/windows-iis2bleed-flaw-lets-hackers-steal-aspnet-keys-gain-rce">Windows IIS2Bleed flaw lets hackers steal ASP.NET keys, gain RCE</a></li>
+<li>Security Affairs, <a href="https://securityaffairs.com/205069/hacking/iis2bleed-how-an-http-2-crash-in-windows-became-remote-code-execution-on-iis.html">iis2bleed: how an HTTP/2 crash in Windows became remote code execution on IIS</a></li>
+</ol><h3 id="sr-2">Also cited</h3><ul>
+<li>GovInfoSecurity, <a href="https://www.govinfosecurity.com/ai-assisted-discovery-exposes-critical-microsoft-iis-flaw-a-33660">AI-Assisted Discovery Exposes Critical Microsoft IIS Flaw</a> (watchTowr's description of attack sources)</li>
+<li>The Stack, <a href="https://www.thestack.technology/mass-exploitation-of-nemesiis-is-now-underway-in-a-hacker-feeding-frenzy/">Mass exploitation of NemesIIS is now underway</a> (UK NCSC guidance)</li>
+<li>SOC Prime, <a href="https://socprime.com/blog/cve-2026-145705-iis2bleed-vulnerability-enables-information-disclosure-and-remote-code-execution-on-microsoft-iis-servers/">CVE-2026-145705: IIS2Bleed</a></li>
+<li>Microsoft Support, <a href="https://support.microsoft.com/en-us/help/2915218/resolving-view-state-message-authentication-code-mac-errors">Resolving view state message authentication code (MAC) errors</a></li>
+</ul><h3 id="sr-3">Authoritative advisories</h3><p>Confirm affected versions and fixed builds against the Microsoft Security Update Guide entries for CVE-2026-142748, CVE-2026-145705 and CVE-2026-105519 before automating any check. I could not retrieve them directly for this paper.</p><h3 id="sr-4">Microsoft sources on Windows Server 2012 and 2012 R2 servicing</h3><p>Retrieved December 11, 2026. Together they support the statement that Microsoft has published no NemesIIS update for these releases.</p><ul>
+<li>Microsoft Learn, <a href="https://learn.microsoft.com/en-us/dotnet/framework/release-notes/2026/12-08-december-cumulative-update">December 2026 cumulative update, .NET Framework release notes</a> (the update table for CVE-2026-142748 runs from Windows Server 2016 to Windows Server 2025 and has no Server 2012 or 2012 R2 entry)</li>
+<li>Microsoft Lifecycle, <a href="https://learn.microsoft.com/lifecycle/products/windows-server-2012-r2">Windows Server 2012 R2</a> (Extended Security Update Year 3 ended October 13, 2026)</li>
+<li>Microsoft Lifecycle, <a href="https://learn.microsoft.com/en-us/lifecycle/faq/extended-security-updates">Extended Security Updates FAQ</a> (Windows Server 2012/R2 Year 3 end date of October 13, 2026, and a three-year maximum)</li>
+<li>Microsoft Tech Community, Azure Arc blog, <a href="https://techcommunity.microsoft.com/blog/azurearcblog/end-of-lifecycle-for-windows-server-2012-and-2012-r2/4564611">End of lifecycle for Windows Server 2012 and 2012 R2</a></li>
+<li>Microsoft Security blog, <a href="https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/">Critical ASP.NET and IIS vulnerabilities: exploitation, mitigation, and Microsoft Defender guidance</a> (out-of-support configurations do not receive standard servicing)</li>
+</ul><h3 id="sr-5">Primary research not retrieved</h3><p>The Searchlight Cyber write-up (Adam Kues) and the researchers' site iis2bleed.com, with Equixly's analysis, are the original sources for the two root causes. My descriptions of them rely on the secondary sources above, which quote and summarize them.</p></section></div></div>
+</main>
+<footer class="end"><div class="wrap"><p>© 2026 Tyler Jones. Licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p><p>The triage script and rule pack are at <a href="https://github.com/0xGrimnir/nemesiis-triage">github.com/0xGrimnir/nemesiis-triage</a>.</p></div></footer>
+<script>
+/* Copy buttons on listings. The clipboard call can be refused, so the fallback selects the text. */
+function wireCopy(root){
+  (root||document).addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.copy');
+    if(!b)return;
+    var fig=b.closest('figure');var pre=fig&&fig.querySelector('pre');
+    var text=b.dataset.text||(pre?pre.textContent:'');
+    var done=function(){b.dataset.done='1';var o=b.dataset.label||b.textContent;b.dataset.label=o;b.textContent='Copied';setTimeout(function(){b.textContent=o;delete b.dataset.done},1400)};
+    var select=function(){if(!pre)return;var r=document.createRange();r.selectNodeContents(pre);var s=getSelection();s.removeAllRanges();s.addRange(r);var o=b.dataset.label||b.textContent;b.dataset.label=o;b.textContent='Selected';setTimeout(function(){b.textContent=o},1400)};
+    try{navigator.clipboard.writeText(text).then(done,select)}catch(err){select()}
+  });
+}
+wireCopy(document);
+
+(function(){
+  var root=document.documentElement;root.classList.add('js');
+  var views=[].slice.call(document.querySelectorAll('.view'));
+  var tabs=[].slice.call(document.querySelectorAll('#tabs a'));
+  var names=views.map(function(v){return v.id});
+  var tabsEl=document.getElementById('tabs'),main=document.querySelector('main');
+  var rows=[].slice.call(document.querySelectorAll('.ex')),xv=document.getElementById('xview');
+
+  function show(name){
+    views.forEach(function(v){v.classList.toggle('on',v.id===name)});
+    tabs.forEach(function(t){if(t.dataset.view===name)t.setAttribute('aria-current','true');else t.removeAttribute('aria-current')});
+    if(name==='exhibits'&&!xv.dataset.filled&&rows[0])pick(rows[0],true);
+  }
+  function route(first){
+    var h=location.hash.slice(1);
+    if(!h){show('summary');return}
+    if(names.indexOf(h)>-1){
+      show(h);
+      var top=main.getBoundingClientRect().top+scrollY-tabsEl.offsetHeight;
+      if(!first&&scrollY>top)scrollTo(0,top);
+      return;
+    }
+    var el=document.getElementById(h),v=el&&el.closest('.view');
+    if(v){show(v.id);el.scrollIntoView({block:'start'})}else show('summary');
+  }
+  addEventListener('hashchange',function(){route(false)});
+  route(true);
+
+  /* Tables, figures and listings: a row shows its exhibit in the panel beside the list. */
+  function pick(b,quiet){
+    rows.forEach(function(r){r.setAttribute('aria-pressed',r===b?'true':'false')});
+    var src=document.getElementById(b.dataset.ex);if(!src)return;
+    var c=src.cloneNode(true);c.removeAttribute('id');
+    c.querySelectorAll('[id]').forEach(function(n){n.removeAttribute('id')});
+    xv.textContent='';xv.appendChild(c);
+    var p=document.createElement('p');p.className='go';
+    var a=document.createElement('a');a.href='#'+b.dataset.ex;a.textContent='Show this in the paper';p.appendChild(a);xv.appendChild(p);
+    xv.dataset.filled='1';xv.scrollTop=0;
+    if(!quiet&&matchMedia('(max-width:900px)').matches)xv.scrollIntoView({block:'start'});
+  }
+  document.getElementById('xrows').addEventListener('click',function(e){var b=e.target.closest('.ex');if(b)pick(b)});
+  var filters=[].slice.call(document.querySelectorAll('.xlist .seg button'));
+  filters.forEach(function(f){f.addEventListener('click',function(){
+    filters.forEach(function(g){g.setAttribute('aria-pressed',g===f?'true':'false')});
+    rows.forEach(function(r){r.parentNode.hidden=f.dataset.f!=='all'&&r.dataset.kind!==f.dataset.f});
+  })});
+
+  /* Citation format */
+  var ct=document.getElementById('cite-text'),cp=document.getElementById('cite-plain'),cb=document.getElementById('cite-bib');
+  function cite(bib){ct.textContent=bib?ct.dataset.bib:ct.dataset.plain;cp.setAttribute('aria-pressed',bib?'false':'true');cb.setAttribute('aria-pressed',bib?'true':'false')}
+  cp.addEventListener('click',function(){cite(false)});cb.addEventListener('click',function(){cite(true)});
+
+  /* On this page */
+  var secs=[].slice.call(document.querySelectorAll('#fulltext .sec')),links={};
+  document.querySelectorAll('.rail a').forEach(function(a){links[a.dataset.sec]=a});
+  var queued=false;
+  function spy(){
+    queued=false;var found=null;
+    for(var i=0;i<secs.length;i++){if(secs[i].getBoundingClientRect().top<=150)found=secs[i].id;else break}
+    for(var k in links)links[k].classList.toggle('on',k===found);
+  }
+  addEventListener('scroll',function(){if(!queued){queued=true;requestAnimationFrame(spy)}},{passive:true});
+})();
+
+</script>
+</body>
+</html>

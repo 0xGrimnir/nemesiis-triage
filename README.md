@@ -71,6 +71,10 @@ Requires Windows PowerShell 3.0 or later. Run elevated on a live host; a non-ele
 
 `rules/` contains Sigma, KQL, SPL and Suricata rules for both CVEs. See [`rules/README.md`](rules/README.md).
 
+## White paper
+
+*NemesIIS and IIS2Bleed: exploitation, forensics and detection from five investigations*, by Tyler Jones, is published with this repository. Read it on the project site under `whitepaper/`, or read the source at [`docs/whitepaper/NemesIIS-IIS2Bleed-whitepaper.md`](docs/whitepaper/NemesIIS-IIS2Bleed-whitepaper.md). The paper is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which is separate from the Apache 2.0 license that covers the script and rules.
+
 ## License
 
 Apache License 2.0. Copyright 2026 Tyler L. Jones (Jones Unlimited). See [LICENSE](LICENSE) and [NOTICE](NOTICE). Keep the attribution; revisions are welcome.
